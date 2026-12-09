@@ -1,0 +1,367 @@
+<?php
+/**
+ * Hyvä Themes - https://hyva.io
+ * Copyright © Hyvä Themes. All rights reserved.
+ * See COPYING.txt for license details.
+ */
+
+declare(strict_types=1);
+
+namespace Hyva\OrderApiBundles\Test\Unit\Model;
+
+use Hyva\OrderApiBundles\Model\BundleDescriptionReader;
+use Hyva\OrderApiBundles\Model\BundlePriceType;
+use Hyva\OrderApiBundles\Model\BundleRowLinker;
+use Hyva\OrderApiBundles\Model\BundleShipmentType;
+use Hyva\OrderApiBundles\Model\CatalogComponents;
+use Hyva\OrderApiBundles\Model\CatalogMatch;
+use Hyva\OrderApiBundles\Model\CheckoutOptions;
+use Hyva\OrderApiBundles\Model\DescribedComponents;
+use Hyva\OrderApiBundles\Model\LinkedComponent;
+use Hyva\OrderApiBundles\Test\Unit\Fixture\Rows;
+use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Serialize\Serializer\Json;
+use Magento\Sales\Api\Data\OrderInterface;
+use Magento\Sales\Model\Order\Item;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The Lighting Trio, sold twice on one order: a floor lamp (option 9), a table
+ * lamp (option 10) and two sconces (option 11) per bundle.
+ */
+class BundleRowLinkerTest extends TestCase
+{
+    private const CHOSEN = [[9, [9], 1], [10, [10], 1], [11, [11], 2]];
+
+    // ---- the described path
+
+    #[Test]
+    public function a_described_dynamic_bundle_is_linked_as_the_checkout_links_it(): void
+    {
+        [$bundle, $lamp, $table, $sconce] = $this->describedTrio('dynamic', 'together');
+
+        $this->linker($this->catalogNeverAsked())->link($this->order([$bundle, $lamp, $table, $sconce]));
+
+        foreach ([$lamp, $table, $sconce] as $component) {
+            self::assertSame($bundle, $component->getParentItem(), $component->getSku() . ' points at the bundle row');
+        }
+        $options = $bundle->getProductOptions();
+        self::assertSame(0, $options['product_calculations'], 'dynamic: the components carry the money');
+        self::assertSame(0, $options['shipment_type'], 'shipped together');
+        self::assertSame([9, 10, 11], array_keys($options['bundle_options']), 'one entry per option, keyed by its id');
+        self::assertSame('11', $options['bundle_options']['11']['option_id'], 'option ids are strings, as checkout writes them');
+        self::assertSame('Option 11', $options['bundle_options']['11']['label']);
+        self::assertSame(
+            [['title' => 'Name of sconce', 'qty' => 2.0, 'price' => 40.0]],
+            $options['bundle_options']['11']['value'],
+        );
+        // JSON keeps 20.0 as 20, hence equality rather than identity for the figures
+        self::assertEquals(
+            ['price' => 20, 'qty' => 2, 'option_label' => 'Option 11', 'option_id' => '11'],
+            json_decode($sconce->getProductOptions()['bundle_selection_attributes'], true),
+        );
+        self::assertSame('11', json_decode($sconce->getProductOptions()['bundle_selection_attributes'], true)['option_id']);
+        self::assertSame(
+            ['qty' => 2.0, 'bundle_option' => [9 => [9], 10 => [10], 11 => [11]], 'bundle_option_qty' => [9 => 1.0, 10 => 1.0, 11 => 2.0]],
+            $lamp->getProductOptions()['info_buyRequest'],
+        );
+    }
+
+    #[Test]
+    public function a_described_fixed_bundle_takes_its_prices_from_the_description(): void
+    {
+        [$bundle, $lamp, $table, $sconce] = $this->describedTrio('fixed', 'separately', componentPrice: 0.0);
+
+        $this->linker($this->catalogNeverAsked())->link($this->order([$bundle, $lamp, $table, $sconce]));
+
+        $options = $bundle->getProductOptions();
+        self::assertSame(1, $options['product_calculations'], 'fixed: the bundle row carries the money');
+        self::assertSame(1, $options['shipment_type'], 'shipped separately');
+        self::assertEquals(20, json_decode($sconce->getProductOptions()['bundle_selection_attributes'], true)['price']);
+        self::assertSame(100.0, $options['bundle_options']['9']['value'][0]['price']);
+    }
+
+    #[Test]
+    public function the_same_product_in_two_options_is_told_apart_by_its_selection(): void
+    {
+        $bundle = Rows::bundle('pair', 180, 1, [[1, [101], 1], [2, [201], 1]], Rows::bundleDescription());
+        $second = Rows::component('chair', 50, 1, 30, 'pair', Rows::componentDescription(2, 201, 30, ['bundle_option_title' => 'Second chair']));
+        $first = Rows::component('chair', 50, 1, 30, 'pair', Rows::componentDescription(1, 101, 30, ['bundle_option_title' => 'First chair']));
+
+        $this->linker($this->catalogNeverAsked())->link($this->order([$bundle, $second, $first]));
+
+        self::assertSame('First chair', json_decode($first->getProductOptions()['bundle_selection_attributes'], true)['option_label']);
+        self::assertSame('Second chair', json_decode($second->getProductOptions()['bundle_selection_attributes'], true)['option_label']);
+    }
+
+    #[Test]
+    public function a_quantity_per_bundle_may_be_a_decimal(): void
+    {
+        $bundle = Rows::bundle('rope', 190, 2, [[3, [31]]], Rows::bundleDescription());
+        $rope = Rows::component('rope-m', 60, 3, 4, 'rope', Rows::componentDescription(3, 31, 4));
+
+        $this->linker($this->catalogNeverAsked())->link($this->order([$bundle, $rope]));
+
+        self::assertSame(1.5, json_decode($rope->getProductOptions()['bundle_selection_attributes'], true)['qty']);
+    }
+
+    #[Test]
+    public function the_same_bundle_twice_links_each_to_its_own_components(): void
+    {
+        [$first, $lampA, $tableA, $sconceA] = $this->describedTrio('dynamic', 'together');
+        [$second, $lampB, $tableB, $sconceB] = $this->describedTrio('dynamic', 'together');
+
+        $this->linker($this->catalogNeverAsked())->link($this->order([$first, $lampA, $tableA, $sconceA, $second, $lampB, $tableB, $sconceB]));
+
+        self::assertSame($first, $sconceA->getParentItem());
+        self::assertSame($second, $lampB->getParentItem());
+    }
+
+    // ---- the undescribed path
+
+    #[Test]
+    public function an_undescribed_bundle_is_linked_against_the_catalog(): void
+    {
+        $bundle = Rows::bundle('trio', 170, 2, self::CHOSEN);
+        $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
+        $catalog = $this->createMock(CatalogComponents::class);
+        $catalog->expects(self::once())->method('place')->willReturnCallback(
+            static fn (Item $row, array $components) => new CatalogMatch(
+                [new LinkedComponent($components[0], 9, 'Floor lamp', 9, 'Arc Floor Lamp', 100, 1)],
+                BundlePriceType::Fixed,
+                BundleShipmentType::Separately,
+            ),
+        );
+
+        $this->linker($catalog)->link($this->order([$bundle, $lamp]));
+
+        self::assertSame($bundle, $lamp->getParentItem());
+        self::assertSame(1, $bundle->getProductOptions()['product_calculations']);
+        self::assertSame('Floor lamp', $bundle->getProductOptions()['bundle_options']['9']['label']);
+    }
+
+    // ---- what is left alone
+
+    #[Test]
+    public function a_checkout_order_is_left_as_the_checkout_built_it(): void
+    {
+        $bundle = Rows::bundle('trio', 170, 2, self::CHOSEN);
+        $bundle->setProductOptions(['bundle_options' => ['as checkout wrote it']]);
+        $lamp = Rows::item(['sku' => 'lamp', 'product_id' => 40, 'qty_ordered' => 2]);
+        $lamp->setData('parent_item', $bundle);
+
+        $this->linker($this->catalogNeverAsked())->link($this->order([$bundle, $lamp]));
+
+        self::assertSame(['bundle_options' => ['as checkout wrote it']], $bundle->getProductOptions());
+        self::assertNull($lamp->getProductOptions());
+    }
+
+    #[Test]
+    public function the_child_of_a_configurable_is_left_as_it_arrived(): void
+    {
+        $child = Rows::component('shirt-red-m', 70, 1, 25, 'shirt', parentType: 'configurable');
+        $copy = $child->getParentItem();
+
+        $this->linker($this->catalogNeverAsked())->link($this->order([$child]));
+
+        self::assertSame($copy, $child->getParentItem());
+        self::assertNull($child->getProductOptions());
+    }
+
+    #[Test]
+    public function a_bundle_row_no_component_names_is_left_as_it_arrived(): void
+    {
+        $bundle = Rows::bundle('trio', 170, 1, self::CHOSEN);
+
+        $this->linker($this->catalogNeverAsked())->link($this->order([$bundle]));
+
+        self::assertNull($bundle->getProductOptions());
+    }
+
+    #[Test]
+    public function a_second_call_changes_nothing(): void
+    {
+        [$bundle, $lamp, $table, $sconce] = $this->describedTrio('dynamic', 'together');
+        $order = $this->order([$bundle, $lamp, $table, $sconce]);
+        $linker = $this->linker($this->catalogNeverAsked());
+        $linker->link($order);
+        $after = [$bundle->getProductOptions(), $lamp->getProductOptions(), $sconce->getProductOptions()];
+
+        $linker->link($order);
+
+        self::assertSame($after, [$bundle->getProductOptions(), $lamp->getProductOptions(), $sconce->getProductOptions()]);
+        self::assertSame($bundle, $sconce->getParentItem());
+    }
+
+    #[Test]
+    public function a_save_retried_after_it_failed_with_an_id_links_nothing_twice(): void
+    {
+        [$bundle, $lamp, $table, $sconce] = $this->describedTrio('dynamic', 'together');
+        $order = $this->order([$bundle, $lamp, $table, $sconce], entityId: null);
+        $linker = $this->linker($this->catalogNeverAsked());
+        $linker->link($order);
+        // the save failed after the order and its rows were given ids; the same objects come back
+        $retried = $this->order([$bundle, $lamp, $table, $sconce], entityId: 77);
+        foreach ([$bundle, $lamp, $table, $sconce] as $index => $row) {
+            $row->setData('item_id', 500 + $index);
+        }
+        $after = [$bundle->getProductOptions(), $table->getProductOptions()];
+
+        $linker->link($retried);
+
+        self::assertSame($after, [$bundle->getProductOptions(), $table->getProductOptions()]);
+    }
+
+    // ---- refusals
+
+    #[Test]
+    public function a_component_naming_a_bundle_not_before_it_is_refused(): void
+    {
+        [$bundle, $lamp] = $this->describedTrio('dynamic', 'together');
+
+        self::assertSame(
+            'The line "lamp" names the bundle "trio", which is not on the order before it.',
+            $this->refusal([$lamp, $bundle]),
+        );
+    }
+
+    #[Test]
+    public function a_bundle_row_that_chooses_nothing_is_refused(): void
+    {
+        $bundle = Rows::bundle('trio', 170, 2, [], Rows::bundleDescription());
+        $lamp = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 9, 100));
+
+        self::assertSame('The bundle "trio" names no selections.', $this->refusal([$bundle, $lamp]));
+    }
+
+    #[Test]
+    public function a_selection_the_bundle_row_does_not_choose_is_refused(): void
+    {
+        $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]], Rows::bundleDescription());
+        $lamp = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 12, 100));
+
+        self::assertSame(
+            'The line "lamp" names selection 12 under option 9, which the bundle "trio" does not choose.',
+            $this->refusal([$bundle, $lamp]),
+        );
+    }
+
+    #[Test]
+    public function two_lines_naming_one_selection_are_refused(): void
+    {
+        $bundle = Rows::bundle('trio', 170, 1, [[9, [9]]], Rows::bundleDescription());
+        $one = Rows::component('lamp', 40, 1, 100, 'trio', Rows::componentDescription(9, 9, 100));
+        $two = Rows::component('lamp', 40, 1, 100, 'trio', Rows::componentDescription(9, 9, 100));
+
+        self::assertSame('Two lines of the bundle "trio" name selection 9.', $this->refusal([$bundle, $one, $two]));
+    }
+
+    #[Test]
+    public function a_chosen_selection_no_line_sells_is_refused(): void
+    {
+        $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1], [11, [11], 2]], Rows::bundleDescription());
+        $lamp = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 9, 100));
+
+        self::assertSame(
+            'The bundle "trio" chooses selection 11, and no line of it sells it.',
+            $this->refusal([$bundle, $lamp]),
+        );
+    }
+
+    #[Test]
+    public function a_quantity_that_is_not_above_zero_is_refused(): void
+    {
+        $bundle = Rows::bundle('trio', 170, 2, [[9, [9]]], Rows::bundleDescription());
+        $lamp = Rows::component('lamp', 40, 0, 100, 'trio', Rows::componentDescription(9, 9, 100));
+        $noBundles = Rows::bundle('trio', 170, 0, [[9, [9]]], Rows::bundleDescription());
+
+        self::assertSame('The line "lamp" of the bundle "trio" is ordered in quantity 0.', $this->refusal([$bundle, $lamp]));
+        self::assertSame(
+            'The bundle "trio" is ordered in quantity 0.',
+            $this->refusal([$noBundles, Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 9, 100))]),
+        );
+    }
+
+    #[Test]
+    public function a_quantity_per_bundle_other_than_the_stated_option_qty_is_refused(): void
+    {
+        $bundle = Rows::bundle('trio', 170, 2, [[11, [11], 1]], Rows::bundleDescription());
+        $sconce = Rows::component('sconce', 62, 4, 20, 'trio', Rows::componentDescription(11, 11, 20));
+
+        self::assertSame(
+            'The line "sconce" sells 2 per bundle, and the bundle "trio" states 1.',
+            $this->refusal([$bundle, $sconce]),
+        );
+    }
+
+    #[Test]
+    public function a_refused_bundle_leaves_its_components_unlinked(): void
+    {
+        $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1], [11, [11], 2]], Rows::bundleDescription());
+        $lamp = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 9, 100));
+        $copy = $lamp->getParentItem();
+
+        $this->refusal([$bundle, $lamp]);
+
+        self::assertSame($copy, $lamp->getParentItem());
+        self::assertNull($bundle->getProductOptions());
+    }
+
+    // ---- helpers
+
+    /**
+     * @return Item[] the bundle row, then the floor lamp, the table lamp and the sconce
+     */
+    private function describedTrio(string $priceType, string $shipmentType, ?float $componentPrice = null): array
+    {
+        $bundle = Rows::bundle('trio', 170, 2, self::CHOSEN, Rows::bundleDescription($priceType, $shipmentType));
+        return [
+            $bundle,
+            Rows::component('lamp', 40, 2, $componentPrice ?? 100, 'trio', Rows::componentDescription(9, 9, 100)),
+            Rows::component('table', 43, 2, $componentPrice ?? 60, 'trio', Rows::componentDescription(10, 10, 60)),
+            Rows::component('sconce', 62, 4, $componentPrice ?? 20, 'trio', Rows::componentDescription(11, 11, 20)),
+        ];
+    }
+
+    private function linker(CatalogComponents $catalog): BundleRowLinker
+    {
+        return new BundleRowLinker(
+            new BundleDescriptionReader(),
+            new DescribedComponents(),
+            $catalog,
+            new CheckoutOptions(new Json()),
+        );
+    }
+
+    private function catalogNeverAsked(): CatalogComponents
+    {
+        $catalog = $this->createMock(CatalogComponents::class);
+        $catalog->expects(self::never())->method('place');
+        return $catalog;
+    }
+
+    /**
+     * @param Item[] $items
+     */
+    private function order(array $items, ?int $entityId = null): OrderInterface
+    {
+        $order = $this->createMock(OrderInterface::class);
+        $order->method('getItems')->willReturn($items);
+        $order->method('getEntityId')->willReturn($entityId);
+        return $order;
+    }
+
+    /**
+     * @param Item[] $items
+     */
+    private function refusal(array $items): string
+    {
+        try {
+            $this->linker($this->catalogNeverAsked())->link($this->order($items));
+        } catch (LocalizedException $e) {
+            return $e->getMessage();
+        }
+        self::fail('the order was not refused');
+    }
+}

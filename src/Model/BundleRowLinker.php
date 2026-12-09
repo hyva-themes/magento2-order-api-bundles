@@ -1,0 +1,134 @@
+<?php
+/**
+ * Hyvä Themes - https://hyva.io
+ * Copyright © Hyvä Themes. All rights reserved.
+ * See COPYING.txt for license details.
+ */
+
+declare(strict_types=1);
+
+namespace Hyva\OrderApiBundles\Model;
+
+use Magento\Catalog\Model\Product\Type as ProductType;
+use Magento\Framework\Exception\LocalizedException;
+use Magento\Sales\Api\Data\OrderInterface;
+use Magento\Sales\Model\Order\Item;
+
+/**
+ * Links the components of a bundle posted through the order API to their bundle
+ * row, so the order is stored the way the checkout stores one.
+ *
+ * Magento's webapi turns a component's `parent_item` into a copy that is not on
+ * the order, and core then saves the component with no parent. A row needs
+ * linking exactly when its `parent_item` is such a copy, so the decision rests
+ * on the rows, not on whether the order has an id: an order read back from the
+ * database, a checkout order, and an order already linked by an earlier attempt
+ * at the same save are left as they are. So are the child of a configurable and
+ * a bundle row no component names.
+ *
+ * A bundle whose rows carry a description is linked from it alone; one that
+ * carries none is linked against the catalog.
+ */
+class BundleRowLinker
+{
+    public function __construct(
+        private readonly BundleDescriptionReader $descriptionReader,
+        private readonly DescribedComponents $describedComponents,
+        private readonly CatalogComponents $catalogComponents,
+        private readonly CheckoutOptions $checkoutOptions,
+    ) {
+    }
+
+    /**
+     * @throws LocalizedException when a bundle on the order cannot be linked as posted
+     */
+    public function link(OrderInterface $order): void
+    {
+        $items = array_values(array_filter($order->getItems() ?? [], static fn ($item): bool => $item instanceof Item));
+        foreach ($this->componentsByBundle($items) as ['bundle' => $bundle, 'components' => $components]) {
+            $this->linkBundle($bundle, $components);
+        }
+    }
+
+    /**
+     * @param Item[] $components
+     * @throws LocalizedException
+     */
+    private function linkBundle(Item $bundle, array $components): void
+    {
+        $chosen = ChosenSelections::of($bundle);
+        $description = $this->descriptionReader->read($bundle, $components);
+        if ($description !== null) {
+            $linked = $this->describedComponents->place($bundle, $components, $description, $chosen);
+            $this->checkoutOptions->write($bundle, $linked, $description->priceType, $description->shipmentType, $chosen);
+            return;
+        }
+        $match = $this->catalogComponents->place($bundle, $components, $chosen);
+        $this->checkoutOptions->write($bundle, $match->components, $match->priceType, $match->shipmentType, $chosen);
+    }
+
+    /**
+     * The components that need linking, under the bundle row each names: the nearest bundle row before it
+     * with the sku its `parent_item` carries.
+     *
+     * @param Item[] $items
+     * @return array<int, array{bundle: Item, components: Item[]}> by `spl_object_id` of the bundle row
+     * @throws LocalizedException when a component names a bundle that is not on the order before it
+     */
+    private function componentsByBundle(array $items): array
+    {
+        $onTheOrder = [];
+        foreach ($items as $item) {
+            $onTheOrder[spl_object_id($item)] = true;
+        }
+        $linkedAlready = $this->rowsSomeRowPointsAt($items, $onTheOrder);
+        $bundleBySku = [];
+        $grouped = [];
+        foreach ($items as $item) {
+            $namedParent = $item->getParentItem();
+            if ($namedParent === null) {
+                if ($item->getProductType() === ProductType::TYPE_BUNDLE && !isset($linkedAlready[spl_object_id($item)])) {
+                    $bundleBySku[(string) $item->getSku()] = $item;
+                }
+                continue;
+            }
+            if (isset($onTheOrder[spl_object_id($namedParent)])) {
+                continue;
+            }
+            $bundle = $bundleBySku[(string) $namedParent->getSku()] ?? null;
+            if ($bundle === null) {
+                if ($namedParent->getProductType() !== ProductType::TYPE_BUNDLE) {
+                    continue;
+                }
+                throw new LocalizedException(__(
+                    'The line "%1" names the bundle "%2", which is not on the order before it.',
+                    $item->getSku(),
+                    $namedParent->getSku(),
+                ));
+            }
+            $grouped[spl_object_id($bundle)]['bundle'] = $bundle;
+            $grouped[spl_object_id($bundle)]['components'][] = $item;
+        }
+        return $grouped;
+    }
+
+    /**
+     * Rows another row of the order already points at: linked where the order was built, by the checkout or
+     * by an earlier attempt at this save.
+     *
+     * @param Item[] $items
+     * @param array<int, true> $onTheOrder
+     * @return array<int, true> by `spl_object_id`
+     */
+    private function rowsSomeRowPointsAt(array $items, array $onTheOrder): array
+    {
+        $pointedAt = [];
+        foreach ($items as $item) {
+            $namedParent = $item->getParentItem();
+            if ($namedParent !== null && isset($onTheOrder[spl_object_id($namedParent)])) {
+                $pointedAt[spl_object_id($namedParent)] = true;
+            }
+        }
+        return $pointedAt;
+    }
+}

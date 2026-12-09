@@ -1,0 +1,163 @@
+<?php
+/**
+ * Hyvä Themes - https://hyva.io
+ * Copyright © Hyvä Themes. All rights reserved.
+ * See COPYING.txt for license details.
+ */
+
+declare(strict_types=1);
+
+namespace Hyva\OrderApiBundles\Model;
+
+use Magento\Framework\Exception\LocalizedException;
+use Magento\Sales\Model\Order\Item;
+
+/**
+ * Reads a bundle's description off the extension attributes of its row and
+ * its components. A bundle is described in full, or not at all: a gap is
+ * refused, never filled from the catalog.
+ */
+class BundleDescriptionReader
+{
+    /**
+     * @param Item[] $components the rows that name this bundle
+     * @return BundleDescription|null null when no row of the bundle carries any part of a description
+     * @throws LocalizedException when the description is incomplete or holds a value that cannot be one
+     */
+    public function read(Item $bundle, array $components): ?BundleDescription
+    {
+        $bundleValues = $this->values($bundle, DescriptionAttribute::onBundleRow());
+        $componentValues = [];
+        foreach ($components as $component) {
+            $componentValues[spl_object_id($component)] = $this->values($component, DescriptionAttribute::onComponent());
+        }
+        if (!$this->statesAnything([$bundleValues, ...array_values($componentValues)])) {
+            return null;
+        }
+        $missing = $this->missing($bundle, $bundleValues, $components, $componentValues);
+        if ($missing !== []) {
+            throw new LocalizedException(__(
+                'The bundle "%1" is described in part. Send the whole description or none of it. Missing: %2.',
+                $bundle->getSku(),
+                implode('; ', $missing),
+            ));
+        }
+
+        $descriptions = [];
+        foreach ($components as $component) {
+            $values = $componentValues[spl_object_id($component)];
+            $descriptions[spl_object_id($component)] = $this->component($bundle, $component, $values);
+        }
+        return new BundleDescription(
+            $this->priceType($bundle, (string) $bundleValues[DescriptionAttribute::PriceType->value]),
+            $this->shipmentType($bundle, (string) $bundleValues[DescriptionAttribute::ShipmentType->value]),
+            $descriptions,
+        );
+    }
+
+    /**
+     * @param DescriptionAttribute[] $attributes
+     * @return array<string, mixed> by attribute code; null where the row does not state it
+     */
+    private function values(Item $item, array $attributes): array
+    {
+        $extension = $item->getExtensionAttributes();
+        $values = [];
+        foreach ($attributes as $attribute) {
+            $value = $extension !== null && method_exists($extension, $attribute->getter())
+                ? $extension->{$attribute->getter()}()
+                : null;
+            $values[$attribute->value] = is_string($value) && trim($value) === '' ? null : $value;
+        }
+        return $values;
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $rowValues each row's values by attribute code
+     */
+    private function statesAnything(array $rowValues): bool
+    {
+        foreach ($rowValues as $values) {
+            foreach ($values as $value) {
+                if ($value !== null) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param array<string, mixed> $bundleValues
+     * @param Item[] $components
+     * @param array<int, array<string, mixed>> $componentValues
+     * @return string[] one entry per row that lacks something, naming the row and the attributes
+     */
+    private function missing(Item $bundle, array $bundleValues, array $components, array $componentValues): array
+    {
+        $missing = [];
+        $lacking = array_keys(array_filter($bundleValues, fn ($value): bool => $value === null));
+        if ($lacking !== []) {
+            $missing[] = sprintf('the bundle row "%s": %s', $bundle->getSku(), implode(', ', $lacking));
+        }
+        foreach ($components as $component) {
+            $values = $componentValues[spl_object_id($component)];
+            $lacking = array_keys(array_filter($values, fn ($value): bool => $value === null));
+            if ($lacking !== []) {
+                $missing[] = sprintf('the line "%s": %s', $component->getSku(), implode(', ', $lacking));
+            }
+        }
+        return $missing;
+    }
+
+    /**
+     * @param array<string, mixed> $values the component's description, every attribute stated
+     * @throws LocalizedException
+     */
+    private function component(Item $bundle, Item $component, array $values): ComponentDescription
+    {
+        $optionId = (int) $values[DescriptionAttribute::OptionId->value];
+        $selectionId = (int) $values[DescriptionAttribute::SelectionId->value];
+        $selectionPrice = (float) $values[DescriptionAttribute::SelectionPrice->value];
+        if ($optionId <= 0 || $selectionId <= 0 || $selectionPrice < 0) {
+            throw new LocalizedException(__(
+                'The line "%1" of the bundle "%2" names option %3, selection %4 at price %5; ids must be above 0 and the price not below 0.',
+                $component->getSku(),
+                $bundle->getSku(),
+                $optionId,
+                $selectionId,
+                $selectionPrice,
+            ));
+        }
+        return new ComponentDescription(
+            $optionId,
+            trim((string) $values[DescriptionAttribute::OptionTitle->value]),
+            $selectionId,
+            $selectionPrice,
+        );
+    }
+
+    /**
+     * @throws LocalizedException
+     */
+    private function priceType(Item $bundle, string $value): BundlePriceType
+    {
+        return BundlePriceType::tryFrom($value) ?? throw new LocalizedException(__(
+            'The bundle "%1" states the price type "%2"; send "dynamic" or "fixed".',
+            $bundle->getSku(),
+            $value,
+        ));
+    }
+
+    /**
+     * @throws LocalizedException
+     */
+    private function shipmentType(Item $bundle, string $value): BundleShipmentType
+    {
+        return BundleShipmentType::tryFrom($value) ?? throw new LocalizedException(__(
+            'The bundle "%1" states the shipment type "%2"; send "together" or "separately".',
+            $bundle->getSku(),
+            $value,
+        ));
+    }
+}

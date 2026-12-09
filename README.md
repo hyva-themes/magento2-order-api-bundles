@@ -1,0 +1,136 @@
+# Bundles through Magento's order API
+
+`POST /V1/orders` can't store a bundle the way the checkout does. `Hyva_OrderApiBundles` closes that gap: it links the components a client posts to their bundle item, so invoices, shipments, credit memos, cancellations, stock and the customer's order history read the order as a bundle.
+
+## The problem
+
+A bundle bought through the checkout is stored as a bundle row with its component rows under it. Each component points at its bundle through `parent_item_id`. The bundle row's product options record which rows carry the money (`product_calculations`) and which rows a shipment names (`shipment_type`).
+
+`POST /V1/orders` (and `PUT /V1/orders/create`) can't produce that order:
+
+- Core writes `parent_item_id` in exactly one place, the order item's resource model, from the in-memory parent object at save time. Over JSON, the webapi turns a component's `parent_item` into a detached copy that has no id, so core saves the component with no parent.
+- A client can't send `parent_item_id` itself, because the parent has no id until it's saved in the same request.
+
+The result is a bundle row next to loose components ([magento/magento2#38812](https://github.com/magento/magento2/issues/38812), [#38251](https://github.com/magento/magento2/issues/38251)). With Magento Inventory, shipping or refunding such an order fails: `GetSkuFromOrderItem` reads `bundle_options` off the bundle row, finds nothing, and throws a `TypeError`. On a dynamic-price bundle, the invoice also charges the bundle row and its components side by side.
+
+## What the module does
+
+Before the order repository saves an order, the module finds every component whose `parent_item` is a copy that isn't on the order. It points that component at the bundle row the copy names and writes the product options a checkout order has:
+
+- **On the bundle row:** `bundle_options`, `product_calculations` and `shipment_type`.
+- **On each component:** `bundle_selection_attributes` and the buy request.
+
+Core's own save then writes `parent_item_id`. From then on Magento reads the bundle from these options, never from the catalog. A bundle that changes in the catalog after the sale doesn't change how its order is invoiced, shipped or refunded.
+
+It leaves these as they are:
+
+- an order read back from the database
+- a checkout order, whose rows already point at each other
+- the child of a configurable
+- a bundle row that no component names
+
+Whether a row needs linking depends only on the rows, so a save that failed and is retried with the same order doesn't link anything twice.
+
+## The wire shape
+
+Magento's own: the bundle is one item of `product_type: "bundle"` carrying `product_option.extension_attributes.bundle_options`. Each component follows it and names it in `parent_item`.
+
+```json
+{"entity": {"items": [
+  {"sku": "lighting-trio", "product_id": 170, "product_type": "bundle", "qty_ordered": 2, "price": 200,
+   "product_option": {"extension_attributes": {"bundle_options": [
+     {"option_id": 9, "option_selections": [9], "option_qty": 1},
+     {"option_id": 11, "option_selections": [11], "option_qty": 2}]}},
+   "extension_attributes": {"bundle_price_type": "dynamic", "bundle_shipment_type": "together"}},
+  {"sku": "lamp-arc-floor", "product_id": 40, "product_type": "simple", "qty_ordered": 2, "price": 100,
+   "parent_item": {"sku": "lighting-trio", "product_id": 170, "product_type": "bundle"},
+   "extension_attributes": {"bundle_option_id": 9, "bundle_option_title": "Floor lamp",
+     "bundle_selection_id": 9, "bundle_selection_price": 100}},
+  {"sku": "sconce-wall-brass", "product_id": 62, "product_type": "simple", "qty_ordered": 4, "price": 20,
+   "parent_item": {"sku": "lighting-trio", "product_id": 170, "product_type": "bundle"},
+   "extension_attributes": {"bundle_option_id": 11, "bundle_option_title": "Wall light",
+     "bundle_selection_id": 11, "bundle_selection_price": 20}}
+]}}
+```
+
+A component's quantity per bundle is its `qty_ordered` divided by the bundle row's, so it can be a decimal. `option_qty` is an integer on Magento's interface, so it's only checked, never used to carry the quantity.
+
+### The bundle description
+
+The extension attributes in the example make up the *bundle description*: what the client sold, so the store doesn't have to ask the catalog.
+
+| On | Attribute | Values |
+|---|---|---|
+| bundle row | `bundle_price_type` | `dynamic` (the components carry the money) or `fixed` (the bundle row does) |
+| bundle row | `bundle_shipment_type` | `together` (shipped by the bundle row) or `separately` (by the components) |
+| component | `bundle_option_id` | the option the component was chosen under |
+| component | `bundle_option_title` | the option's title as the sale showed it |
+| component | `bundle_selection_id` | the selection it is |
+| component | `bundle_selection_price` | the selection's unit price as the bundle's options list it; on a fixed-price bundle the component row itself carries 0 |
+
+How a bundle is linked depends on how much of the description it carries:
+
+- **The whole description.** The bundle is linked from the description alone and the catalog isn't read. A sale made before a selection was removed, or before a quantity or a type changed, is stored as it was sold. A client that queues sales, such as a point of sale working offline, should send the description.
+- **No description.** The bundle is linked against the catalog as it is when the order arrives: the bundle's types come from the product, and components are matched to the chosen selections by product id. The same product in two options can't be told apart this way.
+- **Part of the description.** The order is refused. The module never fills a gap in what a client said with what the catalog says now.
+
+## What is refused
+
+The order is refused with HTTP 400 and isn't saved when:
+
+1. a component names a bundle that isn't on the order before it
+2. a bundle row that a component names chooses no selections
+3. a bundle carries part of a description (the message names what's missing on which row)
+4. with a description: a component names a selection the bundle row doesn't choose under that option, a chosen selection has no component, or two components name one selection
+5. a bundle or a component is ordered in a quantity that isn't above 0, or, for an option with a single selection, a component sells a different quantity per bundle than the row's `option_qty`
+6. without a description: the catalog's bundle doesn't hold a chosen selection, or can't place a component
+
+The module never refuses a described bundle because of the catalog.
+
+## Check that the store supports it
+
+Magento's input validation rejects extension attributes that no module declares, so a client should check before it sends a description:
+
+```http
+GET /rest/V1/order-api/bundles
+{"version": "0.1.0", "attributes": ["bundle_price_type", "bundle_shipment_type", "bundle_option_id", "bundle_option_title", "bundle_selection_id", "bundle_selection_price"]}
+```
+
+`version` is the package version Composer installed (`dev-main` for a branch install, `unknown` outside Composer). The route requires the ACL resource `Hyva_OrderApiBundles::capabilities`; grant it to the integration or role the client uses.
+
+## Where it runs
+
+The module adds a `beforeSave` plugin on `Magento\Sales\Api\OrderRepositoryInterface` at sortOrder 12. A client module that answers a repeated request with the order it already placed, using an around plugin at 10 or lower, does so before linking runs. A refusal comes before any plugin from 15 up books money against the order.
+
+## Installation
+
+```bash
+composer require hyva-themes/magento2-order-api-bundles
+bin/magento setup:upgrade
+```
+
+The module has no tables and no configuration.
+
+## Tests
+
+The unit tests run standalone with PHPUnit 10 against Magento's vendor autoloader, found through `MAGENTO_VENDOR_PATH` or a sibling Magento install:
+
+```bash
+php phpunit-10.phar
+```
+
+The integration tests run against a live development store with the module installed (`MAGENTO_ROOT`, default `/var/www/html`, so inside the store's container). They post orders through Magento's own request deserialization and the order repository, then invoice, ship, refund and cancel them through the services behind the REST routes:
+
+```bash
+php phpunit-10.phar -c phpunit.integration.xml.dist
+```
+
+With DDEV, from the store root: `ddev exec "cd <path to this package> && php phpunit-10.phar -c phpunit.integration.xml.dist"`.
+
+They sell the catalog's `bundle-lighting-trio` and a fixed-price bundle (`bundle-nook-corner`, or the sku in `BUNDLE_FIXED_SKU`; that case is skipped when the catalog holds none). They set the stock of the components to 10 for each test and put it back after. The orders stay in the store, under `bundle-order-proof@example.com`.
+
+The tests need the components to be salable. Reservations that other orders still hold on these skus count against the 10.
+
+## License
+
+Dual-licensed under OSL 3.0 and AFL 3.0; see `COPYING.txt`.
