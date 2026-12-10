@@ -361,12 +361,13 @@ class BundleRowLinkerTest extends TestCase
     public function anOrderReadOverTheApiAndPostedBackKeepsTheOptionsItWasStoredWith(): void
     {
         [$bundle, $lamp, $table, $sconce] = $this->readBack();
-        $before = array_map(static fn (Item $row) => $row->getProductOptions(), [$bundle, $lamp, $table, $sconce]);
         $copies = array_map(static fn (Item $row) => $row->getParentItem(), [$lamp, $table, $sconce]);
 
         $this->linker($this->catalogNeverAsked())->link($this->order([$bundle, $lamp, $table, $sconce], entityId: 77));
 
-        self::assertSame($before, array_map(static fn (Item $row) => $row->getProductOptions(), [$bundle, $lamp, $table, $sconce]));
+        foreach ([$bundle, $lamp, $table, $sconce] as $row) {
+            self::assertNull($row->getProductOptions(), $row->getSku() . ': nothing is written, so the stored options stand');
+        }
         self::assertSame($copies, array_map(static fn (Item $row) => $row->getParentItem(), [$lamp, $table, $sconce]));
     }
 
@@ -440,14 +441,13 @@ class BundleRowLinkerTest extends TestCase
     public function aNewComponentIsNotAddedToAStoredBundleRow(): void
     {
         $rows = $this->readBack();
-        $before = $rows[0]->getProductOptions();
         $extra = Rows::component('lamp-spare', 44, 2, 30, 'trio');
 
         self::assertSame(
             'The line "lamp-spare" names the bundle "trio" by sku, and that bundle row is already stored. A new line is not linked to a stored bundle by sku.',
             $this->refusal([...$rows, $extra]),
         );
-        self::assertSame($before, $rows[0]->getProductOptions());
+        self::assertNull($rows[0]->getProductOptions());
         self::assertNotSame($rows[0], $extra->getParentItem());
     }
 
@@ -635,24 +635,19 @@ class BundleRowLinkerTest extends TestCase
 
     // A stored web order as GET /V1/orders/:id returns it and the webapi deserializes it when it is posted
     // back: every row carries its item id, each component its parent_item_id and a separate parent_item
-    // object with the bundle row's id, the bundle row its stored options and the two types the read returns,
-    // and no component carries a description.
+    // object with the bundle row's id, the bundle row its chosen selections and the two types the read
+    // returns, and no component carries a description. No row carries product options: they are not on the
+    // order item's interface, so the webapi takes none.
     private function readBack(): array
     {
         $bundle = Rows::bundle('trio', 170, 2, self::CHOSEN, Rows::bundleDescription());
         $bundle->setData('item_id', 500);
-        $bundle->setProductOptions([
-            'bundle_options' => ['9' => ['option_id' => '9', 'label' => 'Floor lamp as sold', 'value' => []]],
-            'product_calculations' => 0,
-            'shipment_type' => 0,
-        ]);
         $rows = [$bundle];
         foreach ([['lamp', 40, 2, 100], ['table', 43, 2, 60], ['sconce', 62, 4, 20]] as $index => [$sku, $productId, $qty, $price]) {
             $component = Rows::component($sku, $productId, $qty, $price, 'trio');
             $component->setData('item_id', 501 + $index);
             $component->setData('parent_item_id', 500);
             $component->getParentItem()->setData('item_id', 500);
-            $component->setProductOptions(['bundle_selection_attributes' => '{"price":"as sold"}']);
             $rows[] = $component;
         }
         return $rows;
