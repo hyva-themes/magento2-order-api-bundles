@@ -13,14 +13,23 @@
 declare(strict_types=1);
 
 $moduleRoot = __DIR__ . '/..';
+$vendorPath = getenv('MAGENTO_VENDOR_PATH') ?: null;
+if ($vendorPath !== null && !is_file($vendorPath)) {
+    fwrite(STDERR, sprintf(
+        "tests: MAGENTO_VENDOR_PATH is \"%s\", which is not a file. Set it to a Magento install's vendor/autoload.php, not the vendor directory.\n",
+        $vendorPath,
+    ));
+    // phpcs:ignore Magento2.Security.LanguageConstruct.ExitUsage
+    exit(1);
+}
 $candidates = [
-    getenv('MAGENTO_VENDOR_PATH') ?: null,
+    $vendorPath,
     realpath($moduleRoot . '/../../vendor/autoload.php'),
     realpath($moduleRoot . '/vendor/autoload.php'),
 ];
 $autoload = null;
 foreach ($candidates as $candidate) {
-    if (is_string($candidate) && $candidate !== '' && file_exists($candidate)) {
+    if (is_string($candidate) && $candidate !== '' && is_file($candidate)) {
         $autoload = $candidate;
         break;
     }
