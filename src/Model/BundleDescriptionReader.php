@@ -35,7 +35,7 @@ class BundleDescriptionReader
         // posted as a new one carries just those; with no component stating anything, it is undescribed.
         // A type the row states still has to be one; refuseOtherTypes() holds it to the catalog's.
         if (!$this->statesAnything(array_values($componentValues))) {
-            $this->statedTypes($bundle, $bundleValues);
+            $this->refuseValuesThatAreNoType($bundle, $bundleValues);
             return null;
         }
         $missing = $this->missing($bundle, $bundleValues, $components, $componentValues);
@@ -84,6 +84,15 @@ class BundleDescriptionReader
                 $catalogShipmentType->value,
             ));
         }
+    }
+
+    /**
+     * @param array<string, mixed> $bundleValues the bundle row's values by attribute code
+     * @throws LocalizedException when the row states a value that is no type
+     */
+    private function refuseValuesThatAreNoType(Item $bundle, array $bundleValues): void
+    {
+        $this->statedTypes($bundle, $bundleValues);
     }
 
     /**
