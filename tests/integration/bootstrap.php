@@ -1,7 +1,7 @@
 <?php
 /**
  * Hyvä Themes - https://hyva.io
- * Copyright © Hyvä Themes. All rights reserved.
+ * Copyright © Hyvä Themes 2020-present. All rights reserved.
  * See COPYING.txt for license details.
  *
  * Bootstrap for the integration tests: a live Magento with the module installed, found through
