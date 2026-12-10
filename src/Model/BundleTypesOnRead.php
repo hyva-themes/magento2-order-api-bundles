@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Hyva\OrderApiBundles\Model;
 
+use Closure;
 use Magento\Catalog\Model\Product\Type as ProductType;
 use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Sales\Model\Order\Item;
@@ -33,37 +34,38 @@ class BundleTypesOnRead
                 continue;
             }
             $options = $item->getProductOptions() ?: [];
-            $priceType = $this->priceType($options['product_calculations'] ?? null);
+            $priceType = $this->typeStored(
+                $options['product_calculations'] ?? null,
+                BundlePriceType::cases(),
+                static fn (BundlePriceType $type): int => $type->productCalculations(),
+            );
             if ($priceType !== null) {
                 $extension->setBundlePriceType($priceType->value);
             }
-            $shipmentType = $this->shipmentType($options['shipment_type'] ?? null);
+            $shipmentType = $this->typeStored(
+                $options['shipment_type'] ?? null,
+                BundleShipmentType::cases(),
+                static fn (BundleShipmentType $type): int => $type->shipmentType(),
+            );
             if ($shipmentType !== null) {
                 $extension->setBundleShipmentType($shipmentType->value);
             }
         }
     }
 
-    private function priceType(mixed $stored): ?BundlePriceType
+    /**
+     * The type whose stored value is the one the bundle row keeps, if any.
+     *
+     * @param BundlePriceType[]|BundleShipmentType[] $types
+     * @param Closure(BundlePriceType|BundleShipmentType): int $storedValue
+     */
+    private function typeStored(mixed $stored, array $types, Closure $storedValue): BundlePriceType|BundleShipmentType|null
     {
         if (!is_numeric($stored)) {
             return null;
         }
-        foreach (BundlePriceType::cases() as $type) {
-            if ($type->productCalculations() === (int) $stored) {
-                return $type;
-            }
-        }
-        return null;
-    }
-
-    private function shipmentType(mixed $stored): ?BundleShipmentType
-    {
-        if (!is_numeric($stored)) {
-            return null;
-        }
-        foreach (BundleShipmentType::cases() as $type) {
-            if ($type->shipmentType() === (int) $stored) {
+        foreach ($types as $type) {
+            if ($storedValue($type) === (int) $stored) {
                 return $type;
             }
         }
