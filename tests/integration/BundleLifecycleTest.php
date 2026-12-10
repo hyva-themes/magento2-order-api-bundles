@@ -20,7 +20,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 class BundleLifecycleTest extends BundleStoreCase
 {
     #[DataProvider('bundleKinds')]
-    public function test_a_linked_bundle_is_stored_invoiced_shipped_and_refunded_as_a_bundle(
+    public function testALinkedBundleIsStoredInvoicedShippedAndRefundedAsABundle(
         bool $pricedOnChildren,
         bool $shipsSeparately,
     ): void {
@@ -193,7 +193,7 @@ class BundleLifecycleTest extends BundleStoreCase
      * The register's own sequence: one invoice for the whole order, no rows named.
      */
     #[DataProvider('bundleKinds')]
-    public function test_a_linked_bundle_invoiced_shipped_and_refunded_whole_with_no_rows_named(
+    public function testALinkedBundleInvoicedShippedAndRefundedWholeWithNoRowsNamed(
         bool $pricedOnChildren,
         bool $shipsSeparately,
     ): void {
@@ -239,7 +239,7 @@ class BundleLifecycleTest extends BundleStoreCase
      * these counters run over, and with Magento Inventory the return of a fixed-price bundle
      * is then booked as a reservation instead of going back on the shelf.
      */
-    public function test_after_a_partial_invoice_an_invoice_with_no_rows_named_overcounts_the_rows_without_money(): void
+    public function testAfterAPartialInvoiceAnInvoiceWithNoRowsNamedOvercountsTheRowsWithoutMoney(): void
     {
         $orderId = $this->postDescribed(false, false);
         $rows = $this->rows($orderId);
@@ -274,7 +274,7 @@ class BundleLifecycleTest extends BundleStoreCase
      * Magento Inventory returns a credit memo line to stock only when that line's own row is
      * named; legacy stock also takes the bundle row for its components.
      */
-    public function test_a_return_to_stock_that_names_only_the_bundle_row(): void
+    public function testAReturnToStockThatNamesOnlyTheBundleRow(): void
     {
         $orderId = $this->postDescribed(false, false);
         $bundleItemId = (int) $this->rows($orderId)[self::BUNDLE_SKU]['item_id'];
@@ -299,7 +299,7 @@ class BundleLifecycleTest extends BundleStoreCase
      * A bundle the client does not describe is linked against the catalog as it is now: the types are
      * the product's, the components are matched to the chosen selections by product id.
      */
-    public function test_an_undescribed_bundle_is_linked_against_the_catalog(): void
+    public function testAnUndescribedBundleIsLinkedAgainstTheCatalog(): void
     {
         $orderId = $this->post($this->payload(true, true));
 
@@ -316,7 +316,7 @@ class BundleLifecycleTest extends BundleStoreCase
         self::assertSame([], $this->differences);
     }
 
-    public function test_the_same_bundle_twice_on_one_order_links_each_to_its_own_components(): void
+    public function testTheSameBundleTwiceOnOneOrderLinksEachToItsOwnComponents(): void
     {
         $orderId = $this->postDescribed(true, false, 2);
 
@@ -336,7 +336,7 @@ class BundleLifecycleTest extends BundleStoreCase
         }
     }
 
-    public function test_a_component_naming_a_bundle_that_is_not_on_the_order_is_refused(): void
+    public function testAComponentNamingABundleThatIsNotOnTheOrderIsRefused(): void
     {
         $payload = $this->payload(true, false, 1, $this->description(true, false));
         array_shift($payload['items']);
@@ -344,7 +344,7 @@ class BundleLifecycleTest extends BundleStoreCase
         $this->expectRefusedAndNothingStored($payload, 'which is not on the order before it');
     }
 
-    public function test_an_undescribed_selection_the_catalog_does_not_hold_is_refused(): void
+    public function testAnUndescribedSelectionTheCatalogDoesNotHoldIsRefused(): void
     {
         $payload = $this->payload(true, false);
         $payload['items'][0]['product_option']['extension_attributes']['bundle_options'][0]['option_selections'] = [99999999];
@@ -352,7 +352,7 @@ class BundleLifecycleTest extends BundleStoreCase
         $this->expectRefusedAndNothingStored($payload, 'which the catalog does not hold for it');
     }
 
-    public function test_a_described_component_in_another_quantity_than_the_bundle_line_states_is_refused(): void
+    public function testADescribedComponentInAnotherQuantityThanTheBundleLineStatesIsRefused(): void
     {
         $payload = $this->payload(true, false, 1, $this->description(true, false));
         $payload['items'][0]['product_option']['extension_attributes']['bundle_options'][0]['option_qty'] = 3;
@@ -363,7 +363,7 @@ class BundleLifecycleTest extends BundleStoreCase
         );
     }
 
-    public function test_the_child_of_a_configurable_is_left_as_it_arrived(): void
+    public function testTheChildOfAConfigurableIsLeftAsItArrived(): void
     {
         $payload = $this->payload(true, false);
         $configurable = $this->line('some-configurable', 'Some configurable', 1, 'configurable', 1.0, 10.0);
@@ -384,7 +384,7 @@ class BundleLifecycleTest extends BundleStoreCase
      * components already pointing at the bundle row. The plugin runs on that save and has to leave every
      * row as checkout built it.
      */
-    public function test_a_bundle_bought_at_checkout_is_saved_as_checkout_built_it(): void
+    public function testABundleBoughtAtCheckoutIsSavedAsCheckoutBuiltIt(): void
     {
         [$orderId, $built] = $this->checkout();
 
@@ -406,7 +406,7 @@ class BundleLifecycleTest extends BundleStoreCase
     /**
      * A save that failed and is tried again hands the plugin an order it has already linked.
      */
-    public function test_the_linker_called_twice_before_the_save_changes_nothing_the_second_time(): void
+    public function testTheLinkerCalledTwiceBeforeTheSaveChangesNothingTheSecondTime(): void
     {
         $order = $this->deserialize($this->payload(true, false, 1, $this->description(true, false)));
         $linker = self::$objectManager->create(BundleRowLinker::class);
@@ -422,7 +422,7 @@ class BundleLifecycleTest extends BundleStoreCase
         }
     }
 
-    public function test_a_bundle_line_that_no_component_names_is_left_as_it_arrived(): void
+    public function testABundleLineThatNoComponentNamesIsLeftAsItArrived(): void
     {
         $payload = $this->payload(true, false);
         $payload['items'] = [$payload['items'][0]];
@@ -433,7 +433,7 @@ class BundleLifecycleTest extends BundleStoreCase
         self::assertNull($order->getItems()[0]->getProductOptions());
     }
 
-    public function test_one_component_of_a_dynamic_price_bundle_is_refunded_alone(): void
+    public function testOneComponentOfADynamicPriceBundleIsRefundedAlone(): void
     {
         $orderId = $this->postDescribed(true, false);
         $rows = $this->rows($orderId);
@@ -450,7 +450,7 @@ class BundleLifecycleTest extends BundleStoreCase
         self::assertSame([], $this->differences);
     }
 
-    public function test_a_dynamic_price_bundle_cannot_be_refunded_by_naming_the_bundle_row(): void
+    public function testADynamicPriceBundleCannotBeRefundedByNamingTheBundleRow(): void
     {
         $orderId = $this->postDescribed(true, false);
         $rows = $this->rows($orderId);
@@ -463,7 +463,7 @@ class BundleLifecycleTest extends BundleStoreCase
         self::assertSame(0, $this->documentCount('sales_creditmemo', $orderId));
     }
 
-    public function test_one_component_of_a_fixed_price_bundle_cannot_be_refunded_alone(): void
+    public function testOneComponentOfAFixedPriceBundleCannotBeRefundedAlone(): void
     {
         $orderId = $this->postDescribed(false, false);
         $rows = $this->rows($orderId);

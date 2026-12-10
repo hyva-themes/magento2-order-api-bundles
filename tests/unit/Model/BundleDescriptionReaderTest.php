@@ -23,7 +23,7 @@ use PHPUnit\Framework\TestCase;
 class BundleDescriptionReaderTest extends TestCase
 {
     #[Test]
-    public function a_bundle_with_no_description_reads_as_undescribed(): void
+    public function aBundleWithNoDescriptionReadsAsUndescribed(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9]]]);
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
@@ -32,7 +32,7 @@ class BundleDescriptionReaderTest extends TestCase
     }
 
     #[Test]
-    public function a_full_description_is_read_as_sent(): void
+    public function aFullDescriptionIsReadAsSent(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9]]], Rows::bundleDescription('fixed', 'separately'));
         $lamp = Rows::component('lamp', 40, 2, 0, 'trio', Rows::componentDescription(9, 19, 99.5));
@@ -47,7 +47,7 @@ class BundleDescriptionReaderTest extends TestCase
     }
 
     #[Test]
-    public function a_bundle_row_missing_a_type_is_refused_naming_it(): void
+    public function aBundleRowMissingATypeIsRefusedNamingIt(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9]]], ['bundle_price_type' => 'dynamic']);
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 9, 100));
@@ -59,7 +59,7 @@ class BundleDescriptionReaderTest extends TestCase
     }
 
     #[Test]
-    public function a_component_without_its_description_is_refused_naming_the_line(): void
+    public function aComponentWithoutItsDescriptionIsRefusedNamingTheLine(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9]], [11, [11]]], Rows::bundleDescription());
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 9, 100));
@@ -75,7 +75,7 @@ class BundleDescriptionReaderTest extends TestCase
     }
 
     #[Test]
-    public function a_blank_option_title_counts_as_missing(): void
+    public function aBlankOptionTitleCountsAsMissing(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9]]], Rows::bundleDescription());
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 9, 100, ['bundle_option_title' => '  ']));
@@ -84,7 +84,7 @@ class BundleDescriptionReaderTest extends TestCase
     }
 
     #[Test]
-    public function a_component_description_alone_is_refused(): void
+    public function aComponentDescriptionAloneIsRefused(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9]]]);
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 9, 100));
@@ -96,7 +96,7 @@ class BundleDescriptionReaderTest extends TestCase
     }
 
     #[Test]
-    public function an_unknown_price_type_is_refused(): void
+    public function anUnknownPriceTypeIsRefused(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9]]], Rows::bundleDescription('variable'));
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 9, 100));
@@ -108,7 +108,7 @@ class BundleDescriptionReaderTest extends TestCase
     }
 
     #[Test]
-    public function an_unknown_shipment_type_is_refused(): void
+    public function anUnknownShipmentTypeIsRefused(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9]]], Rows::bundleDescription('dynamic', 'apart'));
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 9, 100));
@@ -120,7 +120,7 @@ class BundleDescriptionReaderTest extends TestCase
     }
 
     #[Test]
-    public function an_id_of_zero_or_a_negative_price_is_refused(): void
+    public function anIdOfZeroOrANegativePriceIsRefused(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9]]], Rows::bundleDescription());
         $zero = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(0, 9, 100));

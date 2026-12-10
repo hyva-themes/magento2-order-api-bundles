@@ -28,7 +28,7 @@ class BundleDescriptionTest extends BundleStoreCase
      * sold two per bundle where the catalog now says one, and the sale ships the other way than the
      * catalog's bundle does now. The order is linked as sold and runs its course.
      */
-    public function test_a_described_sale_is_linked_as_sold_whatever_the_catalog_says_now(): void
+    public function testADescribedSaleIsLinkedAsSoldWhateverTheCatalogSaysNow(): void
     {
         $catalogShipsSeparately = $this->bundle['shipment_type'] === AbstractType::SHIPMENT_SEPARATELY;
         $shipsSeparately = !$catalogShipsSeparately;
@@ -71,7 +71,7 @@ class BundleDescriptionTest extends BundleStoreCase
         self::assertSame([], $this->differences);
     }
 
-    public function test_a_bundle_described_in_part_is_refused_naming_what_is_missing(): void
+    public function testABundleDescribedInPartIsRefusedNamingWhatIsMissing(): void
     {
         $description = $this->description(true, false);
         unset($description['bundle']['bundle_shipment_type']);
@@ -97,7 +97,7 @@ class BundleDescriptionTest extends BundleStoreCase
      * on a fixed-price one. Tax is on what is left. The order is 400 - 20 + 79.80 = 459.80.
      */
     #[DataProvider('priceTypes')]
-    public function test_a_discount_on_a_bundle_is_invoiced_and_refunded_as_placed(bool $pricedOnChildren): void
+    public function testADiscountOnABundleIsInvoicedAndRefundedAsPlaced(bool $pricedOnChildren): void
     {
         $payload = $this->payload($pricedOnChildren, true, 1, $this->description($pricedOnChildren, false));
         $at = $pricedOnChildren ? 1 : 0;
@@ -133,7 +133,7 @@ class BundleDescriptionTest extends BundleStoreCase
      * An order canceled before anything shipped gives back what it held: the reservation of every
      * component on Magento Inventory, the stock itself without it.
      */
-    public function test_a_canceled_bundle_order_gives_back_its_components(): void
+    public function testACanceledBundleOrderGivesBackItsComponents(): void
     {
         $orderId = $this->postDescribed(true, false);
 
@@ -165,7 +165,7 @@ class BundleDescriptionTest extends BundleStoreCase
      * and selection prices are read. Skipped on a store without such a bundle.
      */
     #[DataProvider('described')]
-    public function test_a_fixed_price_bundle_from_the_catalog_runs_its_course(bool $describe): void
+    public function testAFixedPriceBundleFromTheCatalogRunsItsCourse(bool $describe): void
     {
         $sku = getenv('BUNDLE_FIXED_SKU') ?: 'bundle-nook-corner';
         if (!$this->catalogHolds($sku)) {

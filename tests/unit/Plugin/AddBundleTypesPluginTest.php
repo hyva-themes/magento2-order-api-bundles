@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
 class AddBundleTypesPluginTest extends TestCase
 {
     #[Test]
-    public function an_order_read_by_id_gets_its_bundle_types(): void
+    public function anOrderReadByIdGetsItsBundleTypes(): void
     {
         $order = $this->createMock(OrderInterface::class);
         $bundleTypes = $this->createMock(BundleTypesOnRead::class);
@@ -32,7 +32,7 @@ class AddBundleTypesPluginTest extends TestCase
     }
 
     #[Test]
-    public function every_order_of_a_list_gets_its_bundle_types(): void
+    public function everyOrderOfAListGetsItsBundleTypes(): void
     {
         $orders = [$this->createMock(OrderInterface::class), $this->createMock(OrderInterface::class)];
         $result = $this->createMock(OrderSearchResultInterface::class);

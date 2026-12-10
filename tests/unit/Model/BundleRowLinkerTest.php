@@ -40,7 +40,7 @@ class BundleRowLinkerTest extends TestCase
     // ---- the described path
 
     #[Test]
-    public function a_described_dynamic_bundle_is_linked_as_the_checkout_links_it(): void
+    public function aDescribedDynamicBundleIsLinkedAsTheCheckoutLinksIt(): void
     {
         [$bundle, $lamp, $table, $sconce] = $this->describedTrio('dynamic', 'together');
 
@@ -72,7 +72,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function a_described_fixed_bundle_takes_its_prices_from_the_description(): void
+    public function aDescribedFixedBundleTakesItsPricesFromTheDescription(): void
     {
         [$bundle, $lamp, $table, $sconce] = $this->describedTrio('fixed', 'separately', componentPrice: 0.0);
 
@@ -86,7 +86,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function the_same_product_in_two_options_is_told_apart_by_its_selection(): void
+    public function theSameProductInTwoOptionsIsToldApartByItsSelection(): void
     {
         $bundle = Rows::bundle('pair', 180, 1, [[1, [101], 1], [2, [201], 1]], Rows::bundleDescription());
         $second = Rows::component('chair', 50, 1, 30, 'pair', Rows::componentDescription(2, 201, 30, ['bundle_option_title' => 'Second chair']));
@@ -99,7 +99,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function a_quantity_per_bundle_may_be_a_decimal_on_a_line_sold_in_decimals(): void
+    public function aQuantityPerBundleMayBeADecimalOnALineSoldInDecimals(): void
     {
         $bundle = Rows::bundle('rope', 190, 2, [[3, [31]]], Rows::bundleDescription());
         $rope = Rows::component('rope-m', 60, 3, 4, 'rope', Rows::componentDescription(3, 31, 4));
@@ -111,7 +111,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function a_quantity_per_bundle_that_is_not_whole_is_refused_on_a_line_sold_in_units(): void
+    public function aQuantityPerBundleThatIsNotWholeIsRefusedOnALineSoldInUnits(): void
     {
         $bundle = Rows::bundle('rope', 190, 2, [[3, [31]]], Rows::bundleDescription());
         $rope = Rows::component('rope-m', 60, 3, 4, 'rope', Rows::componentDescription(3, 31, 4));
@@ -123,7 +123,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function a_quantity_per_bundle_that_cannot_be_stored_is_refused(): void
+    public function aQuantityPerBundleThatCannotBeStoredIsRefused(): void
     {
         $bundle = Rows::bundle('rope', 190, 3, [[3, [31]]], Rows::bundleDescription());
         $rope = Rows::component('rope-m', 60, 1, 4, 'rope', Rows::componentDescription(3, 31, 4));
@@ -136,7 +136,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function the_same_bundle_twice_links_each_to_its_own_components(): void
+    public function theSameBundleTwiceLinksEachToItsOwnComponents(): void
     {
         [$first, $lampA, $tableA, $sconceA] = $this->describedTrio('dynamic', 'together');
         [$second, $lampB, $tableB, $sconceB] = $this->describedTrio('dynamic', 'together');
@@ -150,7 +150,7 @@ class BundleRowLinkerTest extends TestCase
     // ---- the undescribed path
 
     #[Test]
-    public function an_undescribed_bundle_is_linked_against_the_catalog(): void
+    public function anUndescribedBundleIsLinkedAgainstTheCatalog(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, self::CHOSEN);
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
@@ -173,7 +173,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function the_catalog_is_given_the_rate_the_order_was_posted_with(): void
+    public function theCatalogIsGivenTheRateTheOrderWasPostedWith(): void
     {
         $rates = [];
         $catalog = $this->createMock(CatalogComponents::class);
@@ -194,7 +194,7 @@ class BundleRowLinkerTest extends TestCase
     // ---- what is left alone
 
     #[Test]
-    public function a_checkout_order_is_left_as_the_checkout_built_it(): void
+    public function aCheckoutOrderIsLeftAsTheCheckoutBuiltIt(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, self::CHOSEN);
         $bundle->setProductOptions(['bundle_options' => ['as checkout wrote it']]);
@@ -208,7 +208,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function the_child_of_a_configurable_is_left_as_it_arrived(): void
+    public function theChildOfAConfigurableIsLeftAsItArrived(): void
     {
         $child = Rows::component('shirt-red-m', 70, 1, 25, 'shirt', parentType: 'configurable');
         $copy = $child->getParentItem();
@@ -220,7 +220,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function a_bundle_row_no_component_names_is_left_as_it_arrived(): void
+    public function aBundleRowNoComponentNamesIsLeftAsItArrived(): void
     {
         $bundle = Rows::bundle('trio', 170, 1, self::CHOSEN);
 
@@ -230,7 +230,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function a_second_call_changes_nothing(): void
+    public function aSecondCallChangesNothing(): void
     {
         [$bundle, $lamp, $table, $sconce] = $this->describedTrio('dynamic', 'together');
         $order = $this->order([$bundle, $lamp, $table, $sconce]);
@@ -245,7 +245,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function a_save_retried_after_it_failed_with_an_id_links_nothing_twice(): void
+    public function aSaveRetriedAfterItFailedWithAnIdLinksNothingTwice(): void
     {
         [$bundle, $lamp, $table, $sconce] = $this->describedTrio('dynamic', 'together');
         $order = $this->order([$bundle, $lamp, $table, $sconce], entityId: null);
@@ -264,7 +264,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function an_order_read_over_the_api_and_posted_back_keeps_the_options_it_was_stored_with(): void
+    public function anOrderReadOverTheApiAndPostedBackKeepsTheOptionsItWasStoredWith(): void
     {
         [$bundle, $lamp, $table, $sconce] = $this->readBack();
         $before = array_map(static fn (Item $row) => $row->getProductOptions(), [$bundle, $lamp, $table, $sconce]);
@@ -278,7 +278,7 @@ class BundleRowLinkerTest extends TestCase
 
     #[Test]
     #[DataProvider('storedMarks')]
-    public function a_component_is_left_alone_by_any_one_mark_of_a_stored_row(bool $onTheCopy, string $field): void
+    public function aComponentIsLeftAloneByAnyOneMarkOfAStoredRow(bool $onTheCopy, string $field): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
@@ -303,7 +303,7 @@ class BundleRowLinkerTest extends TestCase
     // ---- refusals
 
     #[Test]
-    public function a_component_naming_a_bundle_not_before_it_is_refused(): void
+    public function aComponentNamingABundleNotBeforeItIsRefused(): void
     {
         [$bundle, $lamp] = $this->describedTrio('dynamic', 'together');
 
@@ -314,7 +314,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function a_bundle_row_that_chooses_nothing_is_refused(): void
+    public function aBundleRowThatChoosesNothingIsRefused(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [], Rows::bundleDescription());
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 9, 100));
@@ -323,7 +323,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function a_selection_the_bundle_row_does_not_choose_is_refused(): void
+    public function aSelectionTheBundleRowDoesNotChooseIsRefused(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]], Rows::bundleDescription());
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 12, 100));
@@ -335,7 +335,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function two_lines_naming_one_selection_are_refused(): void
+    public function twoLinesNamingOneSelectionAreRefused(): void
     {
         $bundle = Rows::bundle('trio', 170, 1, [[9, [9]]], Rows::bundleDescription());
         $one = Rows::component('lamp', 40, 1, 100, 'trio', Rows::componentDescription(9, 9, 100));
@@ -345,7 +345,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function a_chosen_selection_no_line_sells_is_refused(): void
+    public function aChosenSelectionNoLineSellsIsRefused(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1], [11, [11], 2]], Rows::bundleDescription());
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 9, 100));
@@ -357,7 +357,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function a_quantity_that_is_not_above_zero_is_refused(): void
+    public function aQuantityThatIsNotAboveZeroIsRefused(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9]]], Rows::bundleDescription());
         $lamp = Rows::component('lamp', 40, 0, 100, 'trio', Rows::componentDescription(9, 9, 100));
@@ -371,7 +371,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function a_quantity_per_bundle_other_than_the_stated_option_qty_is_refused(): void
+    public function aQuantityPerBundleOtherThanTheStatedOptionQtyIsRefused(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[11, [11], 1]], Rows::bundleDescription());
         $sconce = Rows::component('sconce', 62, 4, 20, 'trio', Rows::componentDescription(11, 11, 20));
@@ -383,7 +383,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function a_refused_bundle_leaves_its_components_unlinked(): void
+    public function aRefusedBundleLeavesItsComponentsUnlinked(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1], [11, [11], 2]], Rows::bundleDescription());
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 9, 100));
@@ -396,7 +396,7 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function a_refused_bundle_leaves_the_bundles_before_it_unlinked_too(): void
+    public function aRefusedBundleLeavesTheBundlesBeforeItUnlinkedToo(): void
     {
         [$first, $lamp, $table, $sconce] = $this->describedTrio('dynamic', 'together');
         $second = Rows::bundle('trio', 170, 2, [[9, [9], 1]], Rows::bundleDescription());

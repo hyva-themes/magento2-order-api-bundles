@@ -34,7 +34,7 @@ use PHPUnit\Framework\TestCase;
 class CatalogComponentsTest extends TestCase
 {
     #[Test]
-    public function a_dynamic_bundle_takes_its_types_from_the_product_and_its_prices_from_the_rows(): void
+    public function aDynamicBundleTakesItsTypesFromTheProductAndItsPricesFromTheRows(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1], [11, [11], 2]]);
         $sconce = Rows::component('sconce', 62, 4, 20, 'trio');
@@ -53,7 +53,7 @@ class CatalogComponentsTest extends TestCase
     }
 
     #[Test]
-    public function a_fixed_bundle_lists_the_catalogs_selection_prices(): void
+    public function aFixedBundleListsTheCatalogsSelectionPrices(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
         $lamp = Rows::component('lamp', 40, 2, 0, 'trio');
@@ -67,7 +67,7 @@ class CatalogComponentsTest extends TestCase
     }
 
     #[Test]
-    public function a_fixed_bundle_lists_the_catalogs_base_prices_in_the_orders_currency(): void
+    public function aFixedBundleListsTheCatalogsBasePricesInTheOrdersCurrency(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
         $lamp = Rows::component('lamp', 40, 2, 0, 'trio');
@@ -79,7 +79,7 @@ class CatalogComponentsTest extends TestCase
     }
 
     #[Test]
-    public function a_dynamic_bundle_lists_the_posted_prices_unconverted(): void
+    public function aDynamicBundleListsThePostedPricesUnconverted(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
         $lamp = Rows::component('lamp', 40, 2, 120, 'trio');
@@ -90,7 +90,7 @@ class CatalogComponentsTest extends TestCase
     }
 
     #[Test]
-    public function a_selection_the_catalog_does_not_hold_is_refused(): void
+    public function aSelectionTheCatalogDoesNotHoldIsRefused(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1], [10, [10], 1]]);
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
@@ -102,7 +102,7 @@ class CatalogComponentsTest extends TestCase
     }
 
     #[Test]
-    public function selections_chosen_under_each_others_options_are_refused(): void
+    public function selectionsChosenUnderEachOthersOptionsAreRefused(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [11], 1], [11, [9], 1]]);
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
@@ -115,7 +115,7 @@ class CatalogComponentsTest extends TestCase
     }
 
     #[Test]
-    public function a_line_in_another_quantity_than_the_row_states_is_refused(): void
+    public function aLineInAnotherQuantityThanTheRowStatesIsRefused(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[11, [11], 1]]);
         $sconce = Rows::component('sconce', 62, 4, 20, 'trio');
@@ -127,7 +127,7 @@ class CatalogComponentsTest extends TestCase
     }
 
     #[Test]
-    public function a_line_that_is_no_chosen_selection_is_refused(): void
+    public function aLineThatIsNoChosenSelectionIsRefused(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
@@ -140,7 +140,7 @@ class CatalogComponentsTest extends TestCase
     }
 
     #[Test]
-    public function a_bundle_the_catalog_does_not_hold_is_refused(): void
+    public function aBundleTheCatalogDoesNotHoldIsRefused(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
         $repository = $this->createMock(ProductRepositoryInterface::class);

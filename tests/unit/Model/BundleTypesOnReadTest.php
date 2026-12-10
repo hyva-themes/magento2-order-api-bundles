@@ -23,7 +23,7 @@ class BundleTypesOnReadTest extends TestCase
 {
     #[Test]
     #[DataProvider('storedTypes')]
-    public function a_bundle_row_states_the_types_it_was_stored_with(
+    public function aBundleRowStatesTheTypesItWasStoredWith(
         int|string $calculations,
         int|string $shipment,
         string $priceType,
@@ -50,7 +50,7 @@ class BundleTypesOnReadTest extends TestCase
     }
 
     #[Test]
-    public function a_bundle_row_that_stores_no_types_and_the_other_rows_get_nothing(): void
+    public function aBundleRowThatStoresNoTypesAndTheOtherRowsGetNothing(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, []);
         $bundle->setProductOptions(['bundle_options' => []]);

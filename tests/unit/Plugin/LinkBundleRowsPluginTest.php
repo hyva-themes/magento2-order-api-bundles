@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
 class LinkBundleRowsPluginTest extends TestCase
 {
     #[Test]
-    public function it_links_the_order_and_hands_it_on_to_the_save(): void
+    public function itLinksTheOrderAndHandsItOnToTheSave(): void
     {
         $order = $this->createMock(OrderInterface::class);
         $linker = $this->createMock(BundleRowLinker::class);
@@ -32,7 +32,7 @@ class LinkBundleRowsPluginTest extends TestCase
     }
 
     #[Test]
-    public function a_refusal_stops_the_save(): void
+    public function aRefusalStopsTheSave(): void
     {
         $linker = $this->createMock(BundleRowLinker::class);
         $linker->method('link')->willThrowException(new LocalizedException(__('refused')));
