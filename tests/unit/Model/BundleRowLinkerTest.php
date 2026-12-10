@@ -16,6 +16,7 @@ use Hyva\OrderApiBundles\Model\BundleShipmentType;
 use Hyva\OrderApiBundles\Model\CatalogComponents;
 use Hyva\OrderApiBundles\Model\CatalogMatch;
 use Hyva\OrderApiBundles\Model\CheckoutOptions;
+use Hyva\OrderApiBundles\Model\ChosenSelections;
 use Hyva\OrderApiBundles\Model\ChosenSelectionsReader;
 use Hyva\OrderApiBundles\Model\DescribedComponents;
 use Hyva\OrderApiBundles\Model\LinkedComponent;
@@ -178,7 +179,7 @@ class BundleRowLinkerTest extends TestCase
         $rates = [];
         $catalog = $this->createMock(CatalogComponents::class);
         $catalog->method('place')->willReturnCallback(
-            static function (Item $row, array $components, $chosen, float $rate) use (&$rates): CatalogMatch {
+            static function (Item $row, array $components, ChosenSelections $chosen, float $rate) use (&$rates): CatalogMatch {
                 $rates[] = $rate;
                 return new CatalogMatch([], BundlePriceType::Fixed, BundleShipmentType::Together);
             },
