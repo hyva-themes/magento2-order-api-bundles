@@ -444,7 +444,7 @@ class BundleRowLinkerTest extends TestCase
         $extra = Rows::component('lamp-spare', 44, 2, 30, 'trio');
 
         self::assertSame(
-            'The line "lamp-spare" names the bundle "trio" by sku, and that bundle row is already stored. A new line is not linked to a stored bundle by sku.',
+            'The line "lamp-spare" names the bundle "trio" by sku, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row.',
             $this->refusal([...$rows, $extra]),
         );
         self::assertNull($rows[0]->getProductOptions());
@@ -463,7 +463,7 @@ class BundleRowLinkerTest extends TestCase
         $extra = Rows::component('lamp-spare', 44, 2, 30, 'trio');
 
         self::assertSame(
-            'The line "lamp-spare" names the bundle "trio" by sku, and that bundle row is already stored. A new line is not linked to a stored bundle by sku.',
+            'The line "lamp-spare" names the bundle "trio" by sku, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row.',
             $this->refusal([$bundle, $lamp, $extra]),
         );
         self::assertNull($bundle->getProductOptions());

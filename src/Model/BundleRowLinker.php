@@ -131,7 +131,7 @@ class BundleRowLinker
                 }
                 if (array_key_exists((string) $namedParent->getSku(), $bundleBySku)) {
                     throw new LocalizedException(__(
-                        'The line "%1" names the bundle "%2" by sku, and that bundle row is already stored. A new line is not linked to a stored bundle by sku.',
+                        'The line "%1" names the bundle "%2" by sku, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row.',
                         $item->getSku(),
                         $namedParent->getSku(),
                     ));
