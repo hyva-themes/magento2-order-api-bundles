@@ -13,6 +13,7 @@ use Hyva\OrderApiBundles\Model\BundleDescriptionReader;
 use Hyva\OrderApiBundles\Model\BundlePriceType;
 use Hyva\OrderApiBundles\Model\BundleRowLinker;
 use Hyva\OrderApiBundles\Model\BundleShipmentType;
+use Hyva\OrderApiBundles\Model\BundleTypesOnRead;
 use Hyva\OrderApiBundles\Model\CatalogComponents;
 use Hyva\OrderApiBundles\Model\CatalogMatch;
 use Hyva\OrderApiBundles\Model\CheckoutOptions;
@@ -21,10 +22,13 @@ use Hyva\OrderApiBundles\Model\ChosenSelectionsReader;
 use Hyva\OrderApiBundles\Model\DescribedComponents;
 use Hyva\OrderApiBundles\Model\LinkedComponent;
 use Hyva\OrderApiBundles\Model\Quantities;
+use Hyva\OrderApiBundles\Plugin\LinkBundleRowsPlugin;
 use Hyva\OrderApiBundles\Test\Unit\Fixture\Rows;
 use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Sales\Api\Data\OrderInterface;
+use Magento\Sales\Api\OrderRepositoryInterface;
 use Magento\Sales\Model\Order\Item;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -369,6 +373,68 @@ class BundleRowLinkerTest extends TestCase
             self::assertNull($row->getProductOptions(), $row->getSku() . ': nothing is written, so the stored options stand');
         }
         self::assertSame($copies, array_map(static fn (Item $row) => $row->getParentItem(), [$lamp, $table, $sconce]));
+    }
+
+    #[Test]
+    #[DataProvider('catalogsAStoredOrderNoLongerMatches')]
+    public function anOrderLoadedFromTheDatabaseIsSavedAsStoredWhateverTheCatalogSaysNow(bool $productGone): void
+    {
+        // the catalog now disagrees with the types the read set on the bundle row, or no longer has the product
+        $catalog = $this->createMock(CatalogComponents::class);
+        $place = $catalog->expects(self::never())->method('place');
+        if ($productGone) {
+            $place->willThrowException(new NoSuchEntityException(__('The product that was requested doesn\'t exist.')));
+        } else {
+            $place->willReturn(new CatalogMatch([], BundlePriceType::Fixed, BundleShipmentType::Separately));
+        }
+        // as the repository loads it: every row with its item id, each component's parent item the bundle row
+        // object on the order, and the two types put on the bundle row by the read plugin from the stored options
+        $bundle = Rows::bundle('trio', 170, 2, self::CHOSEN);
+        $bundle->setData('item_id', 500);
+        $bundle->setData('product_options', ['product_calculations' => 0, 'shipment_type' => 0]);
+        $components = [];
+        foreach ([['lamp', 40, 2, 100], ['table', 43, 2, 60], ['sconce', 62, 4, 20]] as $index => [$sku, $productId, $qty, $price]) {
+            $component = Rows::component($sku, $productId, $qty, $price, 'trio');
+            $component->setData('item_id', 501 + $index);
+            $component->setData('parent_item_id', 500);
+            $component->setData('parent_item', $bundle);
+            $component->setData('product_options', ['bundle_selection_attributes' => '{"price":"' . $price . '","qty":1}']);
+            $components[] = $component;
+        }
+        $rows = [$bundle, ...$components];
+        $order = $this->order($rows, entityId: 77);
+        (new BundleTypesOnRead())->fill($order);
+        self::assertSame('dynamic', $bundle->getExtensionAttributes()->getBundlePriceType());
+        self::assertSame('together', $bundle->getExtensionAttributes()->getBundleShipmentType());
+        $stored = array_map(static fn (Item $row) => $row->getProductOptions(), $rows);
+        $reader = $this->createMock(BundleDescriptionReader::class);
+        $reader->expects(self::never())->method('read');
+        $reader->expects(self::never())->method('refuseOtherTypes');
+        $linker = new BundleRowLinker(
+            new ChosenSelectionsReader(),
+            $reader,
+            new DescribedComponents(new Quantities()),
+            $catalog,
+            new CheckoutOptions(new Json()),
+        );
+
+        (new LinkBundleRowsPlugin($linker))->beforeSave(
+            $this->createMock(OrderRepositoryInterface::class),
+            $order,
+        );
+
+        self::assertSame($stored, array_map(static fn (Item $row) => $row->getProductOptions(), $rows), 'nothing is written');
+        foreach ($components as $component) {
+            self::assertSame($bundle, $component->getParentItem(), $component->getSku() . ' still points at the bundle row');
+        }
+    }
+
+    public static function catalogsAStoredOrderNoLongerMatches(): array
+    {
+        return [
+            'the catalog now has other types' => [false],
+            'the catalog no longer has the product' => [true],
+        ];
     }
 
     #[Test]
