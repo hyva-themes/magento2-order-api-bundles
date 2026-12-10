@@ -393,6 +393,19 @@ class BundleRowLinkerTest extends TestCase
         self::assertNull($bundle->getProductOptions());
     }
 
+    #[Test]
+    public function a_refused_bundle_leaves_the_bundles_before_it_unlinked_too(): void
+    {
+        [$first, $lamp, $table, $sconce] = $this->describedTrio('dynamic', 'together');
+        $second = Rows::bundle('trio', 170, 2, [[9, [9], 1]], Rows::bundleDescription());
+        $stray = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 12, 100));
+
+        $this->refusal([$first, $lamp, $table, $sconce, $second, $stray]);
+
+        self::assertNull($first->getProductOptions());
+        self::assertNotSame($first, $lamp->getParentItem());
+    }
+
     // ---- helpers
 
     /**

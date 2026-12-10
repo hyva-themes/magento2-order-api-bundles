@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Hyva\OrderApiBundles\Model;
 
+use Closure;
 use Magento\Catalog\Model\Product\Type as ProductType;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Sales\Api\Data\OrderInterface;
@@ -47,8 +48,13 @@ class BundleRowLinker
     {
         $items = array_values(array_filter($order->getItems() ?? [], static fn ($item): bool => $item instanceof Item));
         $baseToOrderRate = $this->baseToOrderRate($order);
+        // Every bundle is placed before any is written, so a refusal leaves the whole order as it arrived.
+        $writes = [];
         foreach ($this->componentsByBundle($items) as ['bundle' => $bundle, 'components' => $components]) {
-            $this->linkBundle($bundle, $components, $baseToOrderRate);
+            $writes[] = $this->place($bundle, $components, $baseToOrderRate);
+        }
+        foreach ($writes as $write) {
+            $write();
         }
     }
 
@@ -63,17 +69,16 @@ class BundleRowLinker
      * @param Item[] $components
      * @throws LocalizedException
      */
-    private function linkBundle(Item $bundle, array $components, float $baseToOrderRate): void
+    private function place(Item $bundle, array $components, float $baseToOrderRate): Closure
     {
         $chosen = ChosenSelections::of($bundle);
         $description = $this->descriptionReader->read($bundle, $components);
         if ($description !== null) {
             $linked = $this->describedComponents->place($bundle, $components, $description, $chosen);
-            $this->checkoutOptions->write($bundle, $linked, $description->priceType, $description->shipmentType, $chosen);
-            return;
+            return fn () => $this->checkoutOptions->write($bundle, $linked, $description->priceType, $description->shipmentType, $chosen);
         }
         $match = $this->catalogComponents->place($bundle, $components, $chosen, $baseToOrderRate);
-        $this->checkoutOptions->write($bundle, $match->components, $match->priceType, $match->shipmentType, $chosen);
+        return fn () => $this->checkoutOptions->write($bundle, $match->components, $match->priceType, $match->shipmentType, $chosen);
     }
 
     /**
