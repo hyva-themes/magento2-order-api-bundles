@@ -10,7 +10,8 @@
     <!-- The bundle description: what a client sold, so the bundle is linked
          from the sale and not from the catalog as it is when the order
          arrives. Sent in full or not at all. Read before the save and kept in
-         the rows' product options; no column of its own. -->
+         the rows' product options; no column of its own. The two on the bundle
+         row are filled from those options again when the order is read. -->
     <extension_attributes for="Magento\Sales\Api\Data\OrderItemInterface">
         <!-- on the bundle row -->
         <attribute code="bundle_price_type" type="string"/>

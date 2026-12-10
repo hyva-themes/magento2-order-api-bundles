@@ -17,5 +17,7 @@
         <plugin name="hyva_order_api_bundles_link_rows"
                 type="Hyva\OrderApiBundles\Plugin\LinkBundleRowsPlugin"
                 sortOrder="12"/>
+        <plugin name="hyva_order_api_bundles_add_bundle_types"
+                type="Hyva\OrderApiBundles\Plugin\AddBundleTypesPlugin"/>
     </type>
 </config>

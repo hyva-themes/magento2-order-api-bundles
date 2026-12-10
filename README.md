@@ -74,6 +74,17 @@ How a bundle is linked depends on how much of the description it carries:
 - **No description.** The bundle is linked against the catalog as it is when the order arrives: the bundle's types come from the product, and components are matched to the chosen selections by product id. The same product in two options can't be told apart this way.
 - **Part of the description.** The order is refused. The module never fills a gap in what a client said with what the catalog says now.
 
+### Reading the order back
+
+`GET /V1/orders/{id}` and `GET /V1/orders` return two of these attributes on every stored bundle row, in `extension_attributes`, whichever way the order was placed (the checkout, the admin or this API):
+
+| Attribute | Values |
+|---|---|
+| `bundle_price_type` | `dynamic` (the components carry the money) or `fixed` (the bundle row does) |
+| `bundle_shipment_type` | `together` (shipped by the bundle row) or `separately` (by the components) |
+
+They're read from the bundle row's stored product options, never from the catalog. A bundle row that stores neither has no value. The component attributes aren't returned. An order read this way and posted back with its item ids is left as it was stored.
+
 ## What is refused
 
 The order is refused with HTTP 400 and isn't saved when:
