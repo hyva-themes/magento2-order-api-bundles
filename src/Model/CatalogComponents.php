@@ -47,7 +47,7 @@ class CatalogComponents
         $unmatched = $components;
         foreach ($selections as $selection) {
             $optionId = (int) $selection->getOptionId();
-            if (!$chosen->hasOption($optionId)) {
+            if (!$chosen->holds($optionId, (int) $selection->getSelectionId())) {
                 throw new LocalizedException(__(
                     'The bundle "%1" names the selection "%2" under an option it does not belong to.',
                     $bundle->getSku(),

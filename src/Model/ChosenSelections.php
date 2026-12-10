@@ -72,11 +72,6 @@ class ChosenSelections
         return array_merge(...array_values($this->selectionsByOption));
     }
 
-    public function hasOption(int $optionId): bool
-    {
-        return isset($this->selectionsByOption[$optionId]);
-    }
-
     public function holds(int $optionId, int $selectionId): bool
     {
         return in_array($selectionId, $this->selectionsByOption[$optionId] ?? [], true);

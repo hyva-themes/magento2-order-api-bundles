@@ -76,6 +76,19 @@ class CatalogComponentsTest extends TestCase
     }
 
     #[Test]
+    public function selections_chosen_under_each_others_options_are_refused(): void
+    {
+        $bundle = Rows::bundle('trio', 170, 2, [[9, [11], 1], [11, [9], 1]]);
+        $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
+        $sconce = Rows::component('sconce', 62, 2, 20, 'trio');
+
+        self::assertSame(
+            'The bundle "trio" names the selection "lamp-arc-floor" under an option it does not belong to.',
+            $this->refusal(fn () => $this->catalog()->place($bundle, [$lamp, $sconce], ChosenSelections::of($bundle))),
+        );
+    }
+
+    #[Test]
     public function a_line_in_another_quantity_than_the_row_states_is_refused(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[11, [11], 1]]);
