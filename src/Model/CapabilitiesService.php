@@ -21,9 +21,6 @@ class CapabilitiesService implements CapabilitiesInterface
     ) {
     }
 
-    /**
-     * The package's version and the attributes of a bundle description.
-     */
     public function get(): Capabilities
     {
         return $this->capabilitiesFactory->create([

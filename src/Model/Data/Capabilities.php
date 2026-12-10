@@ -27,9 +27,6 @@ class Capabilities implements CapabilitiesInterface
         return $this->version;
     }
 
-    /**
-     * @return string[]
-     */
     public function getAttributes(): array
     {
         return $this->attributes;
