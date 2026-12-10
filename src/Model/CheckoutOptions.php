@@ -44,7 +44,7 @@ class CheckoutOptions
             $displayOptions[$optionId]['value'][] = [
                 'title' => $linked->selectionTitle,
                 'qty' => $linked->qtyPerBundle,
-                'price' => $linked->unitPrice * $linked->qtyPerBundle,
+                'price' => $linked->listedUnitPrice * $linked->qtyPerBundle,
             ];
             $componentOptions = $linked->item->getProductOptions() ?: [];
             $componentOptions['info_buyRequest'] = $buyRequest;

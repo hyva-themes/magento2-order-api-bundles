@@ -33,7 +33,7 @@ class CatalogComponents
      * @param Item[] $components
      * @throws LocalizedException when the catalog's bundle cannot place a component or a chosen selection
      */
-    public function place(Item $bundle, array $components, ChosenSelections $chosen): CatalogMatch
+    public function place(Item $bundle, array $components, ChosenSelections $chosen, float $baseToOrderRate): CatalogMatch
     {
         $product = $this->bundleProduct($bundle);
         /** @var BundleType $type */
@@ -68,15 +68,20 @@ class CatalogComponents
                 ));
             }
             $option = $options->getItemById($optionId);
+            // A dynamic bundle's rows carry the money, in the order's currency as posted. A fixed bundle's
+            // selection prices come from the catalog, in the base currency; the bundle row lists them in the
+            // order's currency, as the checkout does.
+            $unitPrice = $priceType === BundlePriceType::Dynamic
+                ? (float) $component->getPrice()
+                : (float) $product->getPriceModel()->getSelectionFinalTotalPrice($product, $selection, 0, 1);
             $linked[] = new LinkedComponent(
                 $component,
                 $optionId,
                 (string) ($option?->getTitle() ?: $option?->getDefaultTitle()),
                 (int) $selection->getSelectionId(),
                 (string) $selection->getName(),
-                $priceType === BundlePriceType::Dynamic
-                    ? (float) $component->getPrice()
-                    : (float) $product->getPriceModel()->getSelectionFinalTotalPrice($product, $selection, 0, 1),
+                $unitPrice,
+                $priceType === BundlePriceType::Dynamic ? $unitPrice : $unitPrice * $baseToOrderRate,
                 Quantities::perBundle($bundle, $component),
             );
         }

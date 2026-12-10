@@ -46,16 +46,24 @@ class BundleRowLinker
     public function link(OrderInterface $order): void
     {
         $items = array_values(array_filter($order->getItems() ?? [], static fn ($item): bool => $item instanceof Item));
+        $baseToOrderRate = $this->baseToOrderRate($order);
         foreach ($this->componentsByBundle($items) as ['bundle' => $bundle, 'components' => $components]) {
-            $this->linkBundle($bundle, $components);
+            $this->linkBundle($bundle, $components, $baseToOrderRate);
         }
+    }
+
+    // The rate the order was posted with; an order that states none is in its base currency.
+    private function baseToOrderRate(OrderInterface $order): float
+    {
+        $rate = (float) $order->getBaseToOrderRate();
+        return $rate > 0 ? $rate : 1.0;
     }
 
     /**
      * @param Item[] $components
      * @throws LocalizedException
      */
-    private function linkBundle(Item $bundle, array $components): void
+    private function linkBundle(Item $bundle, array $components, float $baseToOrderRate): void
     {
         $chosen = ChosenSelections::of($bundle);
         $description = $this->descriptionReader->read($bundle, $components);
@@ -64,7 +72,7 @@ class BundleRowLinker
             $this->checkoutOptions->write($bundle, $linked, $description->priceType, $description->shipmentType, $chosen);
             return;
         }
-        $match = $this->catalogComponents->place($bundle, $components, $chosen);
+        $match = $this->catalogComponents->place($bundle, $components, $chosen, $baseToOrderRate);
         $this->checkoutOptions->write($bundle, $match->components, $match->priceType, $match->shipmentType, $chosen);
     }
 

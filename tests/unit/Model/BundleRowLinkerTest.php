@@ -129,7 +129,7 @@ class BundleRowLinkerTest extends TestCase
         $catalog = $this->createMock(CatalogComponents::class);
         $catalog->expects(self::once())->method('place')->willReturnCallback(
             static fn (Item $row, array $components) => new CatalogMatch(
-                [new LinkedComponent($components[0], 9, 'Floor lamp', 9, 'Arc Floor Lamp', 100, 1)],
+                [new LinkedComponent($components[0], 9, 'Floor lamp', 9, 'Arc Floor Lamp', 100, 120, 1)],
                 BundlePriceType::Fixed,
                 BundleShipmentType::Separately,
             ),
@@ -140,6 +140,27 @@ class BundleRowLinkerTest extends TestCase
         self::assertSame($bundle, $lamp->getParentItem());
         self::assertSame(1, $bundle->getProductOptions()['product_calculations']);
         self::assertSame('Floor lamp', $bundle->getProductOptions()['bundle_options']['9']['label']);
+        self::assertSame(120.0, $bundle->getProductOptions()['bundle_options']['9']['value'][0]['price'], 'listed in the order currency');
+        self::assertEquals(100, json_decode($lamp->getProductOptions()['bundle_selection_attributes'], true)['price']);
+    }
+
+    #[Test]
+    public function the_catalog_is_given_the_rate_the_order_was_posted_with(): void
+    {
+        $rates = [];
+        $catalog = $this->createMock(CatalogComponents::class);
+        $catalog->method('place')->willReturnCallback(
+            static function (Item $row, array $components, $chosen, float $rate) use (&$rates): CatalogMatch {
+                $rates[] = $rate;
+                return new CatalogMatch([], BundlePriceType::Fixed, BundleShipmentType::Together);
+            },
+        );
+        $rows = static fn (): array => [Rows::bundle('trio', 170, 2, self::CHOSEN), Rows::component('lamp', 40, 2, 0, 'trio')];
+
+        $this->linker($catalog)->link($this->order($rows(), baseToOrderRate: 1.2));
+        $this->linker($catalog)->link($this->order($rows()));
+
+        self::assertSame([1.2, 1.0], $rates, 'an order that states no rate is in its base currency');
     }
 
     // ---- what is left alone
@@ -406,11 +427,12 @@ class BundleRowLinkerTest extends TestCase
     /**
      * @param Item[] $items
      */
-    private function order(array $items, ?int $entityId = null): OrderInterface
+    private function order(array $items, ?int $entityId = null, ?float $baseToOrderRate = null): OrderInterface
     {
         $order = $this->createMock(OrderInterface::class);
         $order->method('getItems')->willReturn($items);
         $order->method('getEntityId')->willReturn($entityId);
+        $order->method('getBaseToOrderRate')->willReturn($baseToOrderRate);
         return $order;
     }
 

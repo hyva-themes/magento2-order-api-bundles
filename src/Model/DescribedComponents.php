@@ -56,6 +56,7 @@ class DescribedComponents
                 $said->selectionId,
                 (string) $component->getName(),
                 $said->selectionPrice,
+                $said->selectionPrice,
                 $qtyPerBundle,
             );
         }
