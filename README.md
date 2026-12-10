@@ -2,6 +2,8 @@
 
 `POST /V1/orders` can't store a bundle the way the checkout does. `Hyva_OrderApiBundles` closes that gap: it links the components a client posts to their bundle item, so invoices, shipments, credit memos, cancellations, stock and the customer's order history read the order as a bundle.
 
+Stock reads the order as a bundle once something reserves the order's stock: an order saved through the order repository doesn't reserve stock in core. That takes `hyva-themes/magento2-inventory-order-reservation` or the client's own module.
+
 ## The problem
 
 A bundle bought through the checkout is stored as a bundle row with its component rows under it. Each component points at its bundle through `parent_item_id`. The bundle row's product options record which rows carry the money (`product_calculations`) and which rows a shipment names (`shipment_type`).
@@ -22,6 +24,8 @@ Before the order repository saves an order, the module finds every component who
 
 Core's own save then writes `parent_item_id`. From then on Magento reads the bundle from these options, never from the catalog. A bundle that changes in the catalog after the sale doesn't change how its order is invoiced, shipped or refunded.
 
+The module trusts the figures the client posts: it never recomputes a price, a total or a tax, and never moves money from one row to another.
+
 It leaves these as they are:
 
 - an order that is already stored, whether loaded from the database or read with `GET /V1/orders/{id}` and posted back with its item ids: a component that has an item id or a `parent_item_id`, or whose `parent_item` carries an item id, keeps the options it was stored with
@@ -33,11 +37,11 @@ Whether a row needs linking depends only on the rows, so a save that failed and 
 
 ## The wire shape
 
-Magento's own: the bundle is one item of `product_type: "bundle"` carrying `product_option.extension_attributes.bundle_options`. Each component follows it and names it in `parent_item`.
+Magento's own: the bundle is one item of `product_type: "bundle"` carrying `product_option.extension_attributes.bundle_options`. Each component follows it and names it in `parent_item`, by the bundle's `sku` and with `product_type: "bundle"`. With the type, a `parent_item` whose sku isn't a bundle row before it is refused; without it, the component is taken for something other than a bundle's and stored as it arrived.
 
 ```json
 {"entity": {"items": [
-  {"sku": "lighting-trio", "product_id": 170, "product_type": "bundle", "qty_ordered": 2, "price": 200,
+  {"sku": "lighting-trio", "product_id": 170, "product_type": "bundle", "qty_ordered": 2, "price": 140,
    "product_option": {"extension_attributes": {"bundle_options": [
      {"option_id": 9, "option_selections": [9], "option_qty": 1},
      {"option_id": 11, "option_selections": [11], "option_qty": 2}]}},
@@ -111,7 +115,7 @@ GET /rest/V1/order-api/bundles
 
 ## Where it runs
 
-The module adds a `beforeSave` plugin on `Magento\Sales\Api\OrderRepositoryInterface` at sortOrder 12. A client module that answers a repeated request with the order it already placed, using an around plugin at 10 or lower, does so before linking runs. A refusal comes before any plugin from 15 up books money against the order.
+The module adds a `beforeSave` plugin on `Magento\Sales\Api\OrderRepositoryInterface` at sortOrder 12. A client module that answers a repeated request with the order it already placed, using an around plugin at 10 or lower, does so before linking runs. A refusal comes before any plugin from 15 up books money against the order. An `after` plugin on the repository's `get` and `getList` adds the two bundle types to the orders it reads.
 
 ## Installation
 
@@ -124,13 +128,13 @@ The module has no tables and no configuration.
 
 ## Tests
 
-The unit tests run standalone with PHPUnit 10 against Magento's vendor autoloader, found through `MAGENTO_VENDOR_PATH` or a sibling Magento install:
+The unit tests run standalone with PHPUnit 10 against Magento's vendor autoloader: `MAGENTO_VENDOR_PATH` set to a Magento install's `vendor/autoload.php` (the file, not the directory), or a sibling Magento install. The PHPUnit 10 phar isn't in the repository; get it from `https://phar.phpunit.de/phpunit-10.phar`. The PHPUnit in Magento 2.4.9's `vendor/` is version 12, which collects almost none of these tests and still reports success.
 
 ```bash
-php phpunit-10.phar
+MAGENTO_VENDOR_PATH=/path/to/magento/vendor/autoload.php php phpunit-10.phar
 ```
 
-The integration tests run against a live development store with the module installed (`MAGENTO_ROOT`, default `/var/www/html`, so inside the store's container). They post orders through Magento's own request deserialization and the order repository, then invoice, ship, refund and cancel them through the services behind the REST routes:
+The integration tests need `hyva-themes/magento2-inventory-order-reservation` in the store, because every order they post asks it to reserve stock; without it they're skipped. They run against a live development store with the module installed (`MAGENTO_ROOT`, default `/var/www/html`, so inside the store's container). They post orders through Magento's own request deserialization and the order repository, then invoice, ship, refund and cancel them through the services behind the REST routes:
 
 ```bash
 php phpunit-10.phar -c phpunit.integration.xml.dist

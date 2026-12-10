@@ -1,0 +1,14 @@
+# Changelog
+
+The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
+
+---
+
+## 0.1.0 - Unreleased
+
+### Added
+* `POST /V1/orders` and `PUT /V1/orders/create` link the bundle components a client posts to their bundle row, and write the product options a checkout order has, so Magento stores a real bundle that invoices, ships, refunds and cancels as one.
+* A bundle can carry a description (`bundle_price_type`, `bundle_shipment_type`, `bundle_option_id`, `bundle_option_title`, `bundle_selection_id`, `bundle_selection_price`) and is then linked as it was sold, without reading the catalog. A bundle without one is linked against the catalog; a bundle with part of one is refused.
+* `GET /V1/orders/{id}` and `GET /V1/orders` return `bundle_price_type` and `bundle_shipment_type` on every stored bundle row.
+* `GET /V1/order-api/bundles` reports the installed version and the description attributes, under the ACL resource `Hyva_OrderApiBundles::capabilities`.
+* Requires PHP 8.2 to 8.5 and Magento 2.4.7 or later.
