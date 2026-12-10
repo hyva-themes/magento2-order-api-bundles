@@ -24,7 +24,7 @@ Core's own save then writes `parent_item_id`. From then on Magento reads the bun
 
 It leaves these as they are:
 
-- an order read back from the database
+- an order that is already stored, whether loaded from the database or read with `GET /V1/orders/{id}` and posted back with its item ids: a component that has an item id or a `parent_item_id`, or whose `parent_item` carries an item id, keeps the options it was stored with
 - a checkout order, whose rows already point at each other
 - the child of a configurable
 - a bundle row that no component names

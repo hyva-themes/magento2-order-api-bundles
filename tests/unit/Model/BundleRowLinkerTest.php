@@ -23,6 +23,7 @@ use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Sales\Model\Order\Item;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -213,6 +214,43 @@ class BundleRowLinkerTest extends TestCase
         self::assertSame($after, [$bundle->getProductOptions(), $table->getProductOptions()]);
     }
 
+    #[Test]
+    public function an_order_read_over_the_api_and_posted_back_keeps_the_options_it_was_stored_with(): void
+    {
+        [$bundle, $lamp, $table, $sconce] = $this->readBack();
+        $before = array_map(static fn (Item $row) => $row->getProductOptions(), [$bundle, $lamp, $table, $sconce]);
+        $copies = array_map(static fn (Item $row) => $row->getParentItem(), [$lamp, $table, $sconce]);
+
+        $this->linker($this->catalogNeverAsked())->link($this->order([$bundle, $lamp, $table, $sconce], entityId: 77));
+
+        self::assertSame($before, array_map(static fn (Item $row) => $row->getProductOptions(), [$bundle, $lamp, $table, $sconce]));
+        self::assertSame($copies, array_map(static fn (Item $row) => $row->getParentItem(), [$lamp, $table, $sconce]));
+    }
+
+    #[Test]
+    #[DataProvider('storedMarks')]
+    public function a_component_is_left_alone_by_any_one_mark_of_a_stored_row(bool $onTheCopy, string $field): void
+    {
+        $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
+        $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
+        $marked = $onTheCopy ? $lamp->getParentItem() : $lamp;
+        $marked->setData($field, 500);
+
+        $this->linker($this->catalogNeverAsked())->link($this->order([$bundle, $lamp]));
+
+        self::assertNull($bundle->getProductOptions());
+        self::assertNull($lamp->getProductOptions());
+    }
+
+    public static function storedMarks(): array
+    {
+        return [
+            'the component has an item id' => [false, 'item_id'],
+            'the component has a parent item id' => [false, 'parent_item_id'],
+            'the copy of its parent has an item id' => [true, 'item_id'],
+        ];
+    }
+
     // ---- refusals
 
     #[Test]
@@ -322,6 +360,30 @@ class BundleRowLinkerTest extends TestCase
             Rows::component('table', 43, 2, $componentPrice ?? 60, 'trio', Rows::componentDescription(10, 10, 60)),
             Rows::component('sconce', 62, 4, $componentPrice ?? 20, 'trio', Rows::componentDescription(11, 11, 20)),
         ];
+    }
+
+    // A stored web order as GET /V1/orders/:id returns it and the webapi deserializes it when it is posted
+    // back: every row carries its item id, each component its parent_item_id and a separate parent_item
+    // object with the bundle row's id, the bundle row its stored options, and nothing carries a description.
+    private function readBack(): array
+    {
+        $bundle = Rows::bundle('trio', 170, 2, self::CHOSEN);
+        $bundle->setData('item_id', 500);
+        $bundle->setProductOptions([
+            'bundle_options' => ['9' => ['option_id' => '9', 'label' => 'Floor lamp as sold', 'value' => []]],
+            'product_calculations' => 0,
+            'shipment_type' => 0,
+        ]);
+        $rows = [$bundle];
+        foreach ([['lamp', 40, 2, 100], ['table', 43, 2, 60], ['sconce', 62, 4, 20]] as $index => [$sku, $productId, $qty, $price]) {
+            $component = Rows::component($sku, $productId, $qty, $price, 'trio');
+            $component->setData('item_id', 501 + $index);
+            $component->setData('parent_item_id', 500);
+            $component->getParentItem()->setData('item_id', 500);
+            $component->setProductOptions(['bundle_selection_attributes' => '{"price":"as sold"}']);
+            $rows[] = $component;
+        }
+        return $rows;
     }
 
     private function linker(CatalogComponents $catalog): BundleRowLinker

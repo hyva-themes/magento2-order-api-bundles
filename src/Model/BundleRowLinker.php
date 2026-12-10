@@ -20,11 +20,12 @@ use Magento\Sales\Model\Order\Item;
  *
  * Magento's webapi turns a component's `parent_item` into a copy that is not on
  * the order, and core then saves the component with no parent. A row needs
- * linking exactly when its `parent_item` is such a copy, so the decision rests
- * on the rows, not on whether the order has an id: an order read back from the
- * database, a checkout order, and an order already linked by an earlier attempt
- * at the same save are left as they are. So are the child of a configurable and
- * a bundle row no component names.
+ * linking exactly when its `parent_item` is such a copy and neither the row nor
+ * the copy is stored yet, so the decision rests on the rows, not on whether the
+ * order has an id. An order loaded from the database, an order read over the API
+ * and posted back with its item ids, a checkout order, and an order already
+ * linked by an earlier attempt at the same save are left as they are. So are the
+ * child of a configurable and a bundle row no component names.
  *
  * A bundle whose rows carry a description is linked from it alone; one that
  * carries none is linked against the catalog.
@@ -92,7 +93,7 @@ class BundleRowLinker
                 }
                 continue;
             }
-            if (isset($onTheOrder[spl_object_id($namedParent)])) {
+            if (isset($onTheOrder[spl_object_id($namedParent)]) || $this->isStored($item, $namedParent)) {
                 continue;
             }
             $bundle = $bundleBySku[(string) $namedParent->getSku()] ?? null;
@@ -110,6 +111,16 @@ class BundleRowLinker
             $grouped[spl_object_id($bundle)]['components'][] = $item;
         }
         return $grouped;
+    }
+
+    // A row with an item id, or one that names its parent by item id, belongs to an order that is already
+    // stored: core writes `parent_item_id` from the copy's id, and the product options the order was stored
+    // with stay as they are, whatever the catalog says now.
+    private function isStored(Item $component, Item $namedParent): bool
+    {
+        return (int) $component->getItemId() > 0
+            || (int) $component->getParentItemId() > 0
+            || (int) $namedParent->getItemId() > 0;
     }
 
     /**
