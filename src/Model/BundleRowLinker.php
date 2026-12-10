@@ -27,8 +27,9 @@ use Magento\Sales\Model\Order\Item;
  * An order loaded from the database, an order read over the API and posted
  * back with its item ids, a checkout order, and an order already linked by an
  * earlier attempt at the same save are left as they are. So are the child of
- * a configurable and a bundle row no component names. A stored bundle row
- * takes no new component.
+ * a configurable and a bundle row no component names. A new component that
+ * names a stored bundle row by sku is refused; one whose copy carries that
+ * row's item id is left as posted.
  *
  * A bundle whose rows carry a description is linked from it alone; one that
  * carries none is linked against the catalog, and a type its bundle row
@@ -92,8 +93,8 @@ class BundleRowLinker
      *
      * @param Item[] $items
      * @return array<int, array{bundle: Item, components: Item[]}> by `spl_object_id` of the bundle row
-     * @throws LocalizedException when a component names a bundle that is not on the order before it, or one
-     *     that is stored
+     * @throws LocalizedException when a component names a bundle that is not on the order before it, or names
+     *     a stored one by sku
      */
     private function componentsByBundle(array $items): array
     {
@@ -106,15 +107,16 @@ class BundleRowLinker
             }
         }
         $linkedAlready = $this->rowsSomeRowPointsAt($items, $onTheOrder);
-        // A stored bundle row takes no new component: linking one would rewrite the options it was stored with.
+        // A new component that names a stored bundle row by sku is refused: linking it would rewrite the options
+        // the bundle row was stored with. That holds whether or not stored rows point at the bundle row.
         $bundleBySku = [];
         $storedBundleBySku = [];
         $grouped = [];
         foreach ($items as $item) {
             $namedParent = $item->getParentItem();
             if ($namedParent === null) {
-                if ($item->getProductType() === ProductType::TYPE_BUNDLE && !isset($linkedAlready[spl_object_id($item)])) {
-                    $isStoredRow = (int) $item->getItemId() > 0;
+                $isStoredRow = (int) $item->getItemId() > 0;
+                if ($item->getProductType() === ProductType::TYPE_BUNDLE && ($isStoredRow || !isset($linkedAlready[spl_object_id($item)]))) {
                     $bundleBySku[(string) $item->getSku()] = $isStoredRow ? null : $item;
                     $storedBundleBySku[(string) $item->getSku()] = $isStoredRow;
                 }
@@ -130,7 +132,7 @@ class BundleRowLinker
                 }
                 if ($storedBundleBySku[(string) $namedParent->getSku()] ?? false) {
                     throw new LocalizedException(__(
-                        'The line "%1" names the bundle "%2", which is already stored and takes no new line.',
+                        'The line "%1" names the bundle "%2" by sku, and that bundle row is already stored. A new line is not linked to a stored bundle by sku.',
                         $item->getSku(),
                         $namedParent->getSku(),
                     ));
@@ -148,10 +150,12 @@ class BundleRowLinker
     }
 
     /**
-     * A row with an item id is stored, and so is one whose `parent_item` copy carries the item id of a row on
-     * this order: an order read over the API and posted back. Its product options stay as they were stored,
-     * whatever the catalog says now. A posted `parent_item_id` proves nothing, since core overwrites it from
-     * the copy at save, and neither does a copy's item id that no row of this order has.
+     * A row with an item id is stored, and keeps the product options it was stored with, whatever the catalog
+     * says now. A row whose `parent_item` copy carries the item id of a row on this order is left as posted
+     * too: an order read over the API and posted back has both marks. A new row named that way goes to core as
+     * posted, which stores it under that row with no selection attributes. A posted `parent_item_id` proves
+     * nothing, since core overwrites it from the copy at save, and neither does a copy's item id that no row
+     * of this order has.
      *
      * @param array<int, true> $storedIds the item ids of the rows on this order
      */

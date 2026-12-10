@@ -393,7 +393,7 @@ class BundleRowLinkerTest extends TestCase
     {
         return [
             'the component has an item id' => [false],
-            'the copy of its parent carries the item id of a row on the order' => [true],
+            'a new row naming a stored row by its item id is left to core as posted' => [true],
         ];
     }
 
@@ -444,11 +444,29 @@ class BundleRowLinkerTest extends TestCase
         $extra = Rows::component('lamp-spare', 44, 2, 30, 'trio');
 
         self::assertSame(
-            'The line "lamp-spare" names the bundle "trio", which is already stored and takes no new line.',
+            'The line "lamp-spare" names the bundle "trio" by sku, and that bundle row is already stored. A new line is not linked to a stored bundle by sku.',
             $this->refusal([...$rows, $extra]),
         );
         self::assertSame($before, $rows[0]->getProductOptions());
         self::assertNotSame($rows[0], $extra->getParentItem());
+    }
+
+    #[Test]
+    public function aNewComponentIsNotAddedToAStoredBundleRowItsStoredComponentsPointAt(): void
+    {
+        // loaded from the database, the stored component points at the bundle row on the order; the new
+        // component names it by sku through a copy, as the webapi builds one
+        $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
+        $bundle->setData('item_id', 500);
+        $lamp = Rows::item(['item_id' => 501, 'sku' => 'lamp', 'product_id' => 40, 'qty_ordered' => 2]);
+        $lamp->setData('parent_item', $bundle);
+        $extra = Rows::component('lamp-spare', 44, 2, 30, 'trio');
+
+        self::assertSame(
+            'The line "lamp-spare" names the bundle "trio" by sku, and that bundle row is already stored. A new line is not linked to a stored bundle by sku.',
+            $this->refusal([$bundle, $lamp, $extra]),
+        );
+        self::assertNull($bundle->getProductOptions());
     }
 
     // ---- refusals
