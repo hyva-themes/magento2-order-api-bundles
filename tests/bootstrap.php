@@ -38,6 +38,5 @@ $loader->addPsr4('Hyva\\OrderApiBundles\\Test\\Unit\\', $moduleRoot . '/tests/un
 // capabilities factory does not exist, so the mock generator gets a
 // declaration of the generated shape.
 if (!class_exists(\Hyva\OrderApiBundles\Model\Data\CapabilitiesFactory::class)) {
-    // phpcs:ignore Squiz.PHP.Eval.Discouraged, Magento2.Security.InsecureFunction.Found -- a static class skeleton, no input
-    eval('namespace Hyva\\OrderApiBundles\\Model\\Data; class CapabilitiesFactory { public function create(array $data = []) {} }');
+    require __DIR__ . '/stubs/CapabilitiesFactory.php';
 }

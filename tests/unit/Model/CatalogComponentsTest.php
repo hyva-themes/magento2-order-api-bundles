@@ -195,12 +195,11 @@ class CatalogComponentsTest extends TestCase
      */
     private function product(array $data, ?object $priceModel = null): Product
     {
-        $product = new class extends Product {
-            public ?object $priceModel = null;
-
-            // phpcs:ignore Magento2.CodeAnalysis.EmptyBlock -- a product holding only data
-            public function __construct()
+        // A product holding only data, built without the catalog's constructor
+        return new class ($data, $priceModel) extends Product {
+            public function __construct(array $data, private readonly ?object $priceModel)
             {
+                $this->setData($data);
             }
 
             public function getPriceModel()
@@ -214,9 +213,6 @@ class CatalogComponentsTest extends TestCase
                 return $this->_getData('sku');
             }
         };
-        $product->setData($data);
-        $product->priceModel = $priceModel;
-        return $product;
     }
 
     private function chosen(Item $bundle): ChosenSelections

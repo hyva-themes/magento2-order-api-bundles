@@ -13,7 +13,7 @@ use Magento\Sales\Model\Order\Item;
 
 /**
  * Order rows as the webapi hands them to the repository: real order items,
- * built without their constructor, holding only data. A component's
+ * built without the constructor Magento injects, holding only data. A component's
  * `parent_item` is a copy that is not on the order, the way the webapi
  * deserializes it.
  */
@@ -68,9 +68,12 @@ class Rows
      */
     public static function item(array $data, array $description = []): Item
     {
-        /** @var Item $item */
-        $item = (new \ReflectionClass(Item::class))->newInstanceWithoutConstructor();
-        $item->setData($data);
+        $item = new class ($data) extends Item {
+            public function __construct(array $data)
+            {
+                $this->setData($data);
+            }
+        };
         $item->setData('extension_attributes', new DescriptionExtension($description));
         return $item;
     }
