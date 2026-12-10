@@ -21,12 +21,14 @@ use Magento\Sales\Model\Order\Item;
  *
  * Magento's webapi turns a component's `parent_item` into a copy that is not on
  * the order, and core then saves the component with no parent. A row needs
- * linking exactly when its `parent_item` is such a copy and neither the row nor
- * the copy is stored yet, so the decision rests on the rows, not on whether the
- * order has an id. An order loaded from the database, an order read over the API
- * and posted back with its item ids, a checkout order, and an order already
- * linked by an earlier attempt at the same save are left as they are. So are the
- * child of a configurable and a bundle row no component names.
+ * linking exactly when its `parent_item` is such a copy and the row is not
+ * stored: it has no item id, and the copy names no row of this order by item
+ * id. So the decision rests on the rows, not on whether the order has an id.
+ * An order loaded from the database, an order read over the API and posted
+ * back with its item ids, a checkout order, and an order already linked by an
+ * earlier attempt at the same save are left as they are. So are the child of
+ * a configurable and a bundle row no component names. A stored bundle row
+ * takes no new component.
  *
  * A bundle whose rows carry a description is linked from it alone; one that
  * carries none is linked against the catalog.
@@ -88,32 +90,48 @@ class BundleRowLinker
      *
      * @param Item[] $items
      * @return array<int, array{bundle: Item, components: Item[]}> by `spl_object_id` of the bundle row
-     * @throws LocalizedException when a component names a bundle that is not on the order before it
+     * @throws LocalizedException when a component names a bundle that is not on the order before it, or one
+     *     that is stored
      */
     private function componentsByBundle(array $items): array
     {
         $onTheOrder = [];
+        $storedIds = [];
         foreach ($items as $item) {
             $onTheOrder[spl_object_id($item)] = true;
+            if ((int) $item->getItemId() > 0) {
+                $storedIds[(int) $item->getItemId()] = true;
+            }
         }
         $linkedAlready = $this->rowsSomeRowPointsAt($items, $onTheOrder);
+        // A stored bundle row takes no new component: linking one would rewrite the options it was stored with.
         $bundleBySku = [];
+        $storedBundleBySku = [];
         $grouped = [];
         foreach ($items as $item) {
             $namedParent = $item->getParentItem();
             if ($namedParent === null) {
                 if ($item->getProductType() === ProductType::TYPE_BUNDLE && !isset($linkedAlready[spl_object_id($item)])) {
-                    $bundleBySku[(string) $item->getSku()] = $item;
+                    $isStoredRow = (int) $item->getItemId() > 0;
+                    $bundleBySku[(string) $item->getSku()] = $isStoredRow ? null : $item;
+                    $storedBundleBySku[(string) $item->getSku()] = $isStoredRow;
                 }
                 continue;
             }
-            if (isset($onTheOrder[spl_object_id($namedParent)]) || $this->isStored($item, $namedParent)) {
+            if (isset($onTheOrder[spl_object_id($namedParent)]) || $this->isStored($item, $namedParent, $storedIds)) {
                 continue;
             }
             $bundle = $bundleBySku[(string) $namedParent->getSku()] ?? null;
             if ($bundle === null) {
                 if ($namedParent->getProductType() !== ProductType::TYPE_BUNDLE) {
                     continue;
+                }
+                if ($storedBundleBySku[(string) $namedParent->getSku()] ?? false) {
+                    throw new LocalizedException(__(
+                        'The line "%1" names the bundle "%2", which is already stored and takes no new line.',
+                        $item->getSku(),
+                        $namedParent->getSku(),
+                    ));
                 }
                 throw new LocalizedException(__(
                     'The line "%1" names the bundle "%2", which is not on the order before it.',
@@ -127,14 +145,18 @@ class BundleRowLinker
         return $grouped;
     }
 
-    // A row with an item id, or one that names its parent by item id, belongs to an order that is already
-    // stored: core writes `parent_item_id` from the copy's id, and the product options the order was stored
-    // with stay as they are, whatever the catalog says now.
-    private function isStored(Item $component, Item $namedParent): bool
+    /**
+     * A row with an item id is stored, and so is one whose `parent_item` copy carries the item id of a row on
+     * this order: an order read over the API and posted back. Its product options stay as they were stored,
+     * whatever the catalog says now. A posted `parent_item_id` proves nothing, since core overwrites it from
+     * the copy at save, and neither does a copy's item id that no row of this order has.
+     *
+     * @param array<int, true> $storedIds the item ids of the rows on this order
+     */
+    private function isStored(Item $component, Item $namedParent, array $storedIds): bool
     {
         return (int) $component->getItemId() > 0
-            || (int) $component->getParentItemId() > 0
-            || (int) $namedParent->getItemId() > 0;
+            || isset($storedIds[(int) $namedParent->getItemId()]);
     }
 
     /**

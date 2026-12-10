@@ -28,7 +28,7 @@ The module trusts the figures the client posts: it never recomputes a price, a t
 
 It leaves these as they are:
 
-- an order that is already stored, whether loaded from the database or read with `GET /V1/orders/{id}` and posted back with its item ids: a component that has an item id or a `parent_item_id`, or whose `parent_item` carries an item id, keeps the options it was stored with
+- an order that is already stored, whether loaded from the database or read with `GET /V1/orders/{id}` and posted back with its item ids: a component that has an item id, or whose `parent_item` carries the item id of a row on the same order, keeps the options it was stored with. A posted `parent_item_id` doesn't count, because core sets it from `parent_item` when it saves
 - a checkout order, whose rows already point at each other
 - the child of a configurable
 - a bundle row that no component names
@@ -95,7 +95,7 @@ Posted as a new order instead, a bundle whose row carries only these two attribu
 
 The order is refused with HTTP 400 and isn't saved when:
 
-1. a component names a bundle that isn't on the order before it
+1. a component names a bundle that isn't on the order before it, or a bundle row that is already stored (a stored bundle takes no new component)
 2. a bundle row that a component names chooses no selections
 3. a bundle carries part of a description (the message names what's missing on which row)
 4. with a description: a component names a selection the bundle row doesn't choose under that option, a chosen selection has no component, or two components name one selection

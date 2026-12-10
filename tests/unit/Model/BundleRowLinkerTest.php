@@ -310,12 +310,16 @@ class BundleRowLinkerTest extends TestCase
 
     #[Test]
     #[DataProvider('storedMarks')]
-    public function aComponentIsLeftAloneByAnyOneMarkOfAStoredRow(bool $onTheCopy, string $field): void
+    public function aComponentIsLeftAloneByAnyOneMarkOfAStoredRow(bool $onTheCopy): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
-        $marked = $onTheCopy ? $lamp->getParentItem() : $lamp;
-        $marked->setData($field, 500);
+        if ($onTheCopy) {
+            $bundle->setData('item_id', 500);
+            $lamp->getParentItem()->setData('item_id', 500);
+        } else {
+            $lamp->setData('item_id', 501);
+        }
 
         $this->linker($this->catalogNeverAsked())->link($this->order([$bundle, $lamp]));
 
@@ -326,10 +330,63 @@ class BundleRowLinkerTest extends TestCase
     public static function storedMarks(): array
     {
         return [
-            'the component has an item id' => [false, 'item_id'],
-            'the component has a parent item id' => [false, 'parent_item_id'],
-            'the copy of its parent has an item id' => [true, 'item_id'],
+            'the component has an item id' => [false],
+            'the copy of its parent carries the item id of a row on the order' => [true],
         ];
+    }
+
+    #[Test]
+    public function aNewOrderWithAPlaceholderParentItemIdIsLinked(): void
+    {
+        [$bundle, $lamp, $table, $sconce] = $this->describedTrio('dynamic', 'together');
+        // core overwrites parent_item_id from the parent_item copy at save, so a client's own value proves nothing
+        foreach ([$lamp, $table, $sconce] as $component) {
+            $component->setData('parent_item_id', 1);
+        }
+
+        $this->linker($this->catalogNeverAsked())->link($this->order([$bundle, $lamp, $table, $sconce]));
+
+        foreach ([$lamp, $table, $sconce] as $component) {
+            self::assertSame($bundle, $component->getParentItem(), $component->getSku() . ' points at the bundle row');
+        }
+        self::assertSame(0, $bundle->getProductOptions()['product_calculations']);
+    }
+
+    #[Test]
+    public function aNewOrderBuiltFromAReadOrderWithItsNestedIdsKeptIsLinkedAsNew(): void
+    {
+        // the top-level ids stripped; each parent_item still carries the item id of the other order's bundle row
+        $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]], Rows::bundleDescription());
+        $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
+        $lamp->getParentItem()->setData('item_id', 500);
+        $catalog = $this->createMock(CatalogComponents::class);
+        $catalog->expects(self::once())->method('place')->willReturnCallback(
+            static fn (Item $row, array $components) => new CatalogMatch(
+                [new LinkedComponent($components[0], 9, 'Floor lamp', 9, 'Arc Floor Lamp', 100, 100, 1)],
+                BundlePriceType::Dynamic,
+                BundleShipmentType::Together,
+            ),
+        );
+
+        $this->linker($catalog)->link($this->order([$bundle, $lamp]));
+
+        self::assertSame($bundle, $lamp->getParentItem(), 'the copy naming the other order\'s row is replaced');
+        self::assertSame('Floor lamp', $bundle->getProductOptions()['bundle_options']['9']['label']);
+    }
+
+    #[Test]
+    public function aNewComponentIsNotAddedToAStoredBundleRow(): void
+    {
+        $rows = $this->readBack();
+        $before = $rows[0]->getProductOptions();
+        $extra = Rows::component('lamp-spare', 44, 2, 30, 'trio');
+
+        self::assertSame(
+            'The line "lamp-spare" names the bundle "trio", which is already stored and takes no new line.',
+            $this->refusal([...$rows, $extra]),
+        );
+        self::assertSame($before, $rows[0]->getProductOptions());
+        self::assertNotSame($rows[0], $extra->getParentItem());
     }
 
     // ---- refusals
@@ -458,10 +515,11 @@ class BundleRowLinkerTest extends TestCase
 
     // A stored web order as GET /V1/orders/:id returns it and the webapi deserializes it when it is posted
     // back: every row carries its item id, each component its parent_item_id and a separate parent_item
-    // object with the bundle row's id, the bundle row its stored options, and nothing carries a description.
+    // object with the bundle row's id, the bundle row its stored options and the two types the read returns,
+    // and no component carries a description.
     private function readBack(): array
     {
-        $bundle = Rows::bundle('trio', 170, 2, self::CHOSEN);
+        $bundle = Rows::bundle('trio', 170, 2, self::CHOSEN, Rows::bundleDescription());
         $bundle->setData('item_id', 500);
         $bundle->setProductOptions([
             'bundle_options' => ['9' => ['option_id' => '9', 'label' => 'Floor lamp as sold', 'value' => []]],
