@@ -10,6 +10,9 @@ declare(strict_types=1);
 namespace Hyva\OrderApiBundles\Test\Integration;
 
 use Hyva\OrderApiBundles\Model\BundleRowLinker;
+use Magento\Catalog\Model\Product\Type\AbstractType;
+use Magento\Framework\Webapi\ServiceOutputProcessor;
+use Magento\Sales\Api\OrderRepositoryInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -420,6 +423,32 @@ class BundleLifecycleTest extends BundleStoreCase
         foreach ([1, 2, 3] as $at) {
             self::assertSame($bundle, $order->getItems()[$at]->getParentItem());
         }
+    }
+
+    /**
+     * A client reads a stored order with GET /V1/orders/:id and posts the body back, as an integration does
+     * to change a status. The bundle was sold shipped the other way than the catalog ships it, so a bundle
+     * rebuilt from the catalog would show in the stored options.
+     */
+    public function testAnOrderReadOverTheApiAndPostedBackKeepsTheOptionsItWasStoredWith(): void
+    {
+        $shipsSeparately = $this->bundle['shipment_type'] !== AbstractType::SHIPMENT_SEPARATELY;
+        $orderId = $this->postDescribed(true, $shipsSeparately);
+        $stored = array_column($this->rowList($orderId), 'product_options', 'item_id');
+        $read = self::$objectManager->get(ServiceOutputProcessor::class)
+            ->process($this->loadOrder($orderId), OrderRepositoryInterface::class, 'get');
+        $bundleRow = array_values(array_filter($read['items'], static fn (array $item): bool => $item['product_type'] === 'bundle'))[0];
+        $this->expect('read: price type', 'dynamic', $bundleRow['extension_attributes']['bundle_price_type'] ?? null);
+        $this->expect(
+            'read: shipment type',
+            $shipsSeparately ? 'separately' : 'together',
+            $bundleRow['extension_attributes']['bundle_shipment_type'] ?? null,
+        );
+
+        $this->expect('posted back: refused with', '', $this->refusal(fn () => $this->post($read)));
+
+        $this->expect('posted back: product options', $stored, array_column($this->rowList($orderId), 'product_options', 'item_id'));
+        self::assertSame([], $this->differences);
     }
 
     public function testABundleLineThatNoComponentNamesIsLeftAsItArrived(): void

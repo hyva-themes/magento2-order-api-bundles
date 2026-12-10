@@ -28,6 +28,7 @@ use Magento\Sales\Api\Data\CreditmemoCreationArgumentsExtensionFactory;
 use Magento\Sales\Api\Data\CreditmemoCreationArgumentsInterface;
 use Magento\Sales\Api\Data\CreditmemoItemCreationInterface;
 use Magento\Sales\Api\Data\InvoiceItemCreationInterface;
+use Magento\Sales\Api\Data\OrderExtensionInterface;
 use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Sales\Api\Data\ShipmentCreationArgumentsExtensionFactory;
 use Magento\Sales\Api\Data\ShipmentCreationArgumentsInterface;
@@ -92,6 +93,11 @@ abstract class BundleStoreCase extends TestCase
 
     protected function setUp(): void
     {
+        // Every posted order asks for its stock to be reserved, and the stock the cases measure at placement
+        // is that package's work; without it, input validation refuses the attribute on every post.
+        if (!method_exists(OrderExtensionInterface::class, 'getReserveStock')) {
+            self::markTestSkipped('needs hyva-themes/magento2-inventory-order-reservation, which declares reserve_stock');
+        }
         $this->bundle = $this->readBundle(self::BUNDLE_SKU, self::COMPONENT_TERMS);
         $this->differences = [];
         $this->orderIds = [];
