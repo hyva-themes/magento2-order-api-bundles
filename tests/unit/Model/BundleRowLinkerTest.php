@@ -16,8 +16,10 @@ use Hyva\OrderApiBundles\Model\BundleShipmentType;
 use Hyva\OrderApiBundles\Model\CatalogComponents;
 use Hyva\OrderApiBundles\Model\CatalogMatch;
 use Hyva\OrderApiBundles\Model\CheckoutOptions;
+use Hyva\OrderApiBundles\Model\ChosenSelectionsReader;
 use Hyva\OrderApiBundles\Model\DescribedComponents;
 use Hyva\OrderApiBundles\Model\LinkedComponent;
+use Hyva\OrderApiBundles\Model\Quantities;
 use Hyva\OrderApiBundles\Test\Unit\Fixture\Rows;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Serialize\Serializer\Json;
@@ -449,8 +451,9 @@ class BundleRowLinkerTest extends TestCase
     private function linker(CatalogComponents $catalog): BundleRowLinker
     {
         return new BundleRowLinker(
+            new ChosenSelectionsReader(),
             new BundleDescriptionReader(),
-            new DescribedComponents(),
+            new DescribedComponents(new Quantities()),
             $catalog,
             new CheckoutOptions(new Json()),
         );

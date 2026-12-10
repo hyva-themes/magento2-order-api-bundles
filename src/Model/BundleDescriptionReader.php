@@ -26,10 +26,10 @@ class BundleDescriptionReader
      */
     public function read(Item $bundle, array $components): ?BundleDescription
     {
-        $bundleValues = $this->values($bundle, DescriptionAttribute::onBundleRow());
+        $bundleValues = $this->values($bundle, $this->attributes(onBundleRow: true));
         $componentValues = [];
         foreach ($components as $component) {
-            $componentValues[spl_object_id($component)] = $this->values($component, DescriptionAttribute::onComponent());
+            $componentValues[spl_object_id($component)] = $this->values($component, $this->attributes(onBundleRow: false));
         }
         if (!$this->statesAnything([$bundleValues, ...array_values($componentValues)])) {
             return null;
@@ -53,6 +53,17 @@ class BundleDescriptionReader
             $this->shipmentType($bundle, (string) $bundleValues[DescriptionAttribute::ShipmentType->value]),
             $descriptions,
         );
+    }
+
+    /**
+     * @return DescriptionAttribute[]
+     */
+    private function attributes(bool $onBundleRow): array
+    {
+        return array_values(array_filter(
+            DescriptionAttribute::cases(),
+            static fn (DescriptionAttribute $attribute): bool => $attribute->isOnBundleRow() === $onBundleRow,
+        ));
     }
 
     /**

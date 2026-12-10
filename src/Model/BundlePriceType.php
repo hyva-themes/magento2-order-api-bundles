@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace Hyva\OrderApiBundles\Model;
 
-use Magento\Bundle\Model\Product\Price;
 use Magento\Catalog\Model\Product\Type\AbstractType;
 
 /**
@@ -21,11 +20,6 @@ enum BundlePriceType: string
 {
     case Dynamic = 'dynamic';
     case Fixed = 'fixed';
-
-    public static function fromCatalog(int $priceType): self
-    {
-        return $priceType === Price::PRICE_TYPE_FIXED ? self::Fixed : self::Dynamic;
-    }
 
     /**
      * The bundle row's `product_calculations`, which invoices and credit memos read.

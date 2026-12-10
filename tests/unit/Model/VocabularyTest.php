@@ -28,8 +28,10 @@ class VocabularyTest extends TestCase
             ['bundle_price_type', 'bundle_shipment_type', 'bundle_option_id', 'bundle_option_title', 'bundle_selection_id', 'bundle_selection_price'],
             array_map(static fn (DescriptionAttribute $attribute): string => $attribute->value, DescriptionAttribute::cases()),
         );
-        self::assertSame([DescriptionAttribute::PriceType, DescriptionAttribute::ShipmentType], DescriptionAttribute::onBundleRow());
-        self::assertCount(4, DescriptionAttribute::onComponent());
+        self::assertSame(
+            [true, true, false, false, false, false],
+            array_map(static fn (DescriptionAttribute $attribute): bool => $attribute->isOnBundleRow(), DescriptionAttribute::cases()),
+        );
     }
 
     #[Test]
@@ -40,13 +42,11 @@ class VocabularyTest extends TestCase
     }
 
     #[Test]
-    public function the_price_types_keep_their_values_and_map_to_magentos_calculations(): void
+    public function the_price_types_keep_their_values_and_map_to_magentos_product_calculations(): void
     {
         self::assertSame(['dynamic', 'fixed'], array_map(static fn (BundlePriceType $type): string => $type->value, BundlePriceType::cases()));
         self::assertSame(0, BundlePriceType::Dynamic->productCalculations());
         self::assertSame(1, BundlePriceType::Fixed->productCalculations());
-        self::assertSame(BundlePriceType::Dynamic, BundlePriceType::fromCatalog(0));
-        self::assertSame(BundlePriceType::Fixed, BundlePriceType::fromCatalog(1));
     }
 
     #[Test]
@@ -55,7 +55,5 @@ class VocabularyTest extends TestCase
         self::assertSame(['together', 'separately'], array_map(static fn (BundleShipmentType $type): string => $type->value, BundleShipmentType::cases()));
         self::assertSame(0, BundleShipmentType::Together->shipmentType());
         self::assertSame(1, BundleShipmentType::Separately->shipmentType());
-        self::assertSame(BundleShipmentType::Together, BundleShipmentType::fromCatalog(0));
-        self::assertSame(BundleShipmentType::Separately, BundleShipmentType::fromCatalog(1));
     }
 }

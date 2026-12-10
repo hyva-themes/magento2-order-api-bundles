@@ -30,7 +30,7 @@ class Quantities
     /**
      * @throws LocalizedException when either row orders nothing, or the quantity per bundle cannot be stored
      */
-    public static function perBundle(Item $bundle, Item $component): float
+    public function perBundle(Item $bundle, Item $component): float
     {
         $bundles = (float) $bundle->getQtyOrdered();
         if ($bundles <= 0) {
@@ -67,7 +67,7 @@ class Quantities
         return $perBundle;
     }
 
-    public static function same(float $one, float $other): bool
+    public function same(float $one, float $other): bool
     {
         return abs($one - $other) < self::TOLERANCE;
     }

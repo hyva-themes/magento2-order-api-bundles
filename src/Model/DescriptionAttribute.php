@@ -34,20 +34,4 @@ enum DescriptionAttribute: string
     {
         return 'get' . str_replace('_', '', ucwords($this->value, '_'));
     }
-
-    /**
-     * @return self[]
-     */
-    public static function onBundleRow(): array
-    {
-        return array_values(array_filter(self::cases(), static fn (self $case): bool => $case->isOnBundleRow()));
-    }
-
-    /**
-     * @return self[]
-     */
-    public static function onComponent(): array
-    {
-        return array_values(array_filter(self::cases(), static fn (self $case): bool => !$case->isOnBundleRow()));
-    }
 }

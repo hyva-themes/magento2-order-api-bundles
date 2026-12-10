@@ -34,6 +34,7 @@ use Magento\Sales\Model\Order\Item;
 class BundleRowLinker
 {
     public function __construct(
+        private readonly ChosenSelectionsReader $chosenSelectionsReader,
         private readonly BundleDescriptionReader $descriptionReader,
         private readonly DescribedComponents $describedComponents,
         private readonly CatalogComponents $catalogComponents,
@@ -71,7 +72,7 @@ class BundleRowLinker
      */
     private function place(Item $bundle, array $components, float $baseToOrderRate): Closure
     {
-        $chosen = ChosenSelections::of($bundle);
+        $chosen = $this->chosenSelectionsReader->read($bundle);
         $description = $this->descriptionReader->read($bundle, $components);
         if ($description !== null) {
             $linked = $this->describedComponents->place($bundle, $components, $description, $chosen);

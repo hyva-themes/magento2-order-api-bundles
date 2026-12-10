@@ -19,6 +19,11 @@ use Magento\Sales\Model\Order\Item;
  */
 class DescribedComponents
 {
+    public function __construct(
+        private readonly Quantities $quantities,
+    ) {
+    }
+
     /**
      * @param Item[] $components
      * @return LinkedComponent[]
@@ -47,7 +52,7 @@ class DescribedComponents
                 ));
             }
             $claimed[$said->selectionId] = true;
-            $qtyPerBundle = Quantities::perBundle($bundle, $component);
+            $qtyPerBundle = $this->quantities->perBundle($bundle, $component);
             $this->refuseOtherQuantity($bundle, $component, $chosen->statedQtyPerBundle($said->optionId), $qtyPerBundle);
             $linked[] = new LinkedComponent(
                 $component,
@@ -76,7 +81,7 @@ class DescribedComponents
      */
     private function refuseOtherQuantity(Item $bundle, Item $component, ?float $stated, float $qtyPerBundle): void
     {
-        if ($stated === null || Quantities::same($stated, $qtyPerBundle)) {
+        if ($stated === null || $this->quantities->same($stated, $qtyPerBundle)) {
             return;
         }
         throw new LocalizedException(__(

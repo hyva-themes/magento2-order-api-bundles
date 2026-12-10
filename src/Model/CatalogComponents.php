@@ -9,9 +9,11 @@ declare(strict_types=1);
 
 namespace Hyva\OrderApiBundles\Model;
 
+use Magento\Bundle\Model\Product\Price;
 use Magento\Bundle\Model\Product\Type as BundleType;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product;
+use Magento\Catalog\Model\Product\Type\AbstractType;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Sales\Model\Order\Item;
@@ -26,6 +28,7 @@ class CatalogComponents
 {
     public function __construct(
         private readonly ProductRepositoryInterface $productRepository,
+        private readonly Quantities $quantities,
     ) {
     }
 
@@ -38,7 +41,7 @@ class CatalogComponents
         $product = $this->bundleProduct($bundle);
         /** @var BundleType $type */
         $type = $product->getTypeInstance();
-        $priceType = BundlePriceType::fromCatalog((int) $product->getPriceType());
+        $priceType = (int) $product->getPriceType() === Price::PRICE_TYPE_FIXED ? BundlePriceType::Fixed : BundlePriceType::Dynamic;
         $options = $type->getOptionsByIds($chosen->optionIds(), $product);
         $selections = $type->getSelectionsByIds($chosen->selectionIds(), $product)->getItems();
         $this->refuseUnknownSelections($bundle, $chosen->selectionIds(), $selections);
@@ -82,7 +85,7 @@ class CatalogComponents
                 (string) $selection->getName(),
                 $unitPrice,
                 $priceType === BundlePriceType::Dynamic ? $unitPrice : $unitPrice * $baseToOrderRate,
-                Quantities::perBundle($bundle, $component),
+                $this->quantities->perBundle($bundle, $component),
             );
         }
         if ($unmatched !== []) {
@@ -95,7 +98,9 @@ class CatalogComponents
         return new CatalogMatch(
             $linked,
             $priceType,
-            BundleShipmentType::fromCatalog((int) $product->getShipmentType()),
+            (int) $product->getShipmentType() === AbstractType::SHIPMENT_SEPARATELY
+                ? BundleShipmentType::Separately
+                : BundleShipmentType::Together,
         );
     }
 
@@ -148,7 +153,7 @@ class CatalogComponents
             if ((int) $component->getProductId() !== $productId) {
                 continue;
             }
-            if ($statedQty !== null && !Quantities::same(Quantities::perBundle($bundle, $component), $statedQty)) {
+            if ($statedQty !== null && !$this->quantities->same($this->quantities->perBundle($bundle, $component), $statedQty)) {
                 continue;
             }
             unset($unmatched[$index]);
