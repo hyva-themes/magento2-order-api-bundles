@@ -44,26 +44,26 @@ class BundleTypesOnRead
         }
     }
 
-    private function priceType(mixed $productCalculations): ?BundlePriceType
+    private function priceType(mixed $stored): ?BundlePriceType
     {
-        if (!is_numeric($productCalculations)) {
+        if (!is_numeric($stored)) {
             return null;
         }
-        foreach (BundlePriceType::cases() as $priceType) {
-            if ($priceType->productCalculations() === (int) $productCalculations) {
-                return $priceType;
+        foreach (BundlePriceType::cases() as $type) {
+            if ($type->productCalculations() === (int) $stored) {
+                return $type;
             }
         }
         return null;
     }
 
-    private function shipmentType(mixed $shipmentType): ?BundleShipmentType
+    private function shipmentType(mixed $stored): ?BundleShipmentType
     {
-        if (!is_numeric($shipmentType)) {
+        if (!is_numeric($stored)) {
             return null;
         }
         foreach (BundleShipmentType::cases() as $type) {
-            if ($type->shipmentType() === (int) $shipmentType) {
+            if ($type->shipmentType() === (int) $stored) {
                 return $type;
             }
         }
