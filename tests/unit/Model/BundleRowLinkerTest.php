@@ -192,6 +192,37 @@ class BundleRowLinkerTest extends TestCase
         self::assertSame([1.2, 1.0], $rates, 'an order that states no rate is in its base currency');
     }
 
+    #[Test]
+    public function anOrderReadOverTheApiAndPostedAsANewOneIsLinkedAgainstTheCatalog(): void
+    {
+        // every id stripped, nested ones included; the bundle row keeps the two types the read returned
+        $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]], Rows::bundleDescription('fixed', 'separately'));
+        $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
+        $catalog = $this->createMock(CatalogComponents::class);
+        $catalog->expects(self::once())->method('place')->willReturnCallback(
+            static fn (Item $row, array $components) => new CatalogMatch(
+                [new LinkedComponent($components[0], 9, 'Floor lamp', 9, 'Arc Floor Lamp', 100, 100, 1)],
+                BundlePriceType::Dynamic,
+                BundleShipmentType::Together,
+            ),
+        );
+
+        $this->linker($catalog)->link($this->order([$bundle, $lamp]));
+
+        self::assertSame($bundle, $lamp->getParentItem());
+        self::assertSame(0, $bundle->getProductOptions()['product_calculations'], 'the catalog\'s types, as for any undescribed bundle');
+    }
+
+    #[Test]
+    public function aBundleRowWithItsTypesAndAComponentWithoutItsDescriptionIsRefused(): void
+    {
+        $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1], [11, [11], 2]], Rows::bundleDescription());
+        $lamp = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 9, 100));
+        $sconce = Rows::component('sconce', 62, 4, 20, 'trio');
+
+        self::assertStringStartsWith('The bundle "trio" is described in part.', $this->refusal([$bundle, $lamp, $sconce]));
+    }
+
     // ---- what is left alone
 
     #[Test]

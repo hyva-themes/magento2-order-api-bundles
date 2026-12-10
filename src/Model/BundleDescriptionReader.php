@@ -21,7 +21,7 @@ class BundleDescriptionReader
 {
     /**
      * @param Item[] $components the rows that name this bundle
-     * @return BundleDescription|null null when no row of the bundle carries any part of a description
+     * @return BundleDescription|null null when no component of the bundle carries any part of a description
      * @throws LocalizedException when the description is incomplete or holds a value that cannot be one
      */
     public function read(Item $bundle, array $components): ?BundleDescription
@@ -31,7 +31,9 @@ class BundleDescriptionReader
         foreach ($components as $component) {
             $componentValues[spl_object_id($component)] = $this->values($component, $this->attributes(onBundleRow: false));
         }
-        if (!$this->statesAnything([$bundleValues, ...array_values($componentValues)])) {
+        // The order read returns the two bundle-row types and nothing on the components, so a read order
+        // posted as a new one carries just those; with no component stating anything, it is undescribed.
+        if (!$this->statesAnything(array_values($componentValues))) {
             return null;
         }
         $missing = $this->missing($bundle, $bundleValues, $components, $componentValues);

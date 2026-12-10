@@ -89,6 +89,8 @@ How a bundle is linked depends on how much of the description it carries:
 
 They're read from the bundle row's stored product options, never from the catalog. A bundle row that stores neither has no value. The component attributes aren't returned. An order read this way and posted back with its item ids is left as it was stored.
 
+Posted as a new order instead, a bundle whose row carries only these two attributes and whose components carry no description counts as having no description, so it's linked against the catalog. The two values are then ignored, and the bundle's types come from the product.
+
 ## What is refused
 
 The order is refused with HTTP 400 and isn't saved when:

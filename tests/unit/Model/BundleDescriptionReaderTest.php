@@ -32,6 +32,15 @@ class BundleDescriptionReaderTest extends TestCase
     }
 
     #[Test]
+    public function aBundleRowWithOnlyTheTypesTheOrderReadReturnsReadsAsUndescribed(): void
+    {
+        $bundle = Rows::bundle('trio', 170, 2, [[9, [9]]], Rows::bundleDescription('fixed', 'separately'));
+        $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
+
+        self::assertNull((new BundleDescriptionReader())->read($bundle, [$lamp]));
+    }
+
+    #[Test]
     public function aFullDescriptionIsReadAsSent(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9]]], Rows::bundleDescription('fixed', 'separately'));
