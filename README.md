@@ -75,7 +75,7 @@ The extension attributes in the example make up the *bundle description*: what t
 How a bundle is linked depends on how much of the description it carries:
 
 - **The whole description.** The bundle is linked from the description alone and the catalog isn't read. A sale made before a selection was removed, or before a quantity or a type changed, is stored as it was sold. A client that queues sales, such as a point of sale working offline, should send the description.
-- **No description.** The bundle is linked against the catalog as it is when the order arrives: the bundle's types come from the product, and components are matched to the chosen selections by product id. The same product in two options can't be told apart this way.
+- **No description.** The bundle is linked against the catalog as it is when the order arrives: the bundle's types come from the product, and components are matched to the chosen selections by product id. The same product in two options can't be told apart this way. The bundle row may still state `bundle_price_type` or `bundle_shipment_type`; each one it states has to be the product's.
 - **Part of the description.** The order is refused. The module never fills a gap in what a client said with what the catalog says now.
 
 ### Reading the order back
@@ -89,7 +89,7 @@ How a bundle is linked depends on how much of the description it carries:
 
 They're read from the bundle row's stored product options, never from the catalog. A bundle row that stores neither has no value. The component attributes aren't returned. An order read this way and posted back with its item ids is left as it was stored.
 
-Posted as a new order instead, a bundle whose row carries only these two attributes and whose components carry no description counts as having no description, so it's linked against the catalog. The two values are then ignored, and the bundle's types come from the product.
+Posted as a new order instead, a bundle whose row carries only these two attributes and whose components carry no description counts as having no description, so it's linked against the catalog. The two values then have to be the product's types: while the bundle hasn't changed in the catalog the order is linked, and once its price type or shipment type has changed the order is refused.
 
 ## What is refused
 
@@ -101,6 +101,7 @@ The order is refused with HTTP 400 and isn't saved when:
 4. with a description: a component names a selection the bundle row doesn't choose under that option, a chosen selection has no component, or two components name one selection
 5. a bundle or a component is ordered in a quantity that isn't above 0; a component's quantity per bundle isn't whole and the row has no `is_qty_decimal`, or doesn't come out at 4 decimals; or, for an option with a single selection, a component sells a different quantity per bundle than the row's `option_qty`
 6. without a description: the catalog's bundle doesn't hold a chosen selection, or can't place a component
+7. without a description: the bundle row states a `bundle_price_type` other than `dynamic` or `fixed`, or a `bundle_shipment_type` other than `together` or `separately`, or a type the catalog's bundle doesn't have
 
 The module never refuses a described bundle because of the catalog.
 

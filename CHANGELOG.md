@@ -11,5 +11,5 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 * An order already stored and posted back with its item ids keeps the options it was stored with. A new order is linked even when it carries a `parent_item_id` or a `parent_item` with another order's item id, and a stored bundle row takes no new component.
 * A bundle can carry a description (`bundle_price_type`, `bundle_shipment_type`, `bundle_option_id`, `bundle_option_title`, `bundle_selection_id`, `bundle_selection_price`) and is then linked as it was sold, without reading the catalog. A bundle without one is linked against the catalog; a bundle with part of one is refused.
 * `GET /V1/orders/{id}` and `GET /V1/orders` return `bundle_price_type` and `bundle_shipment_type` on every stored bundle row.
-* A bundle row that carries only those two, with no description on its components, counts as undescribed, so an order read and posted as a new one is linked against the catalog.
+* A bundle row that carries only those two, with no description on its components, counts as undescribed, so an order read and posted as a new one is linked against the catalog. A type the row states has to be the catalog's, or the order is refused.
 * `GET /V1/order-api/bundles` reports the installed version and the description attributes, under the ACL resource `Hyva_OrderApiBundles::capabilities`.

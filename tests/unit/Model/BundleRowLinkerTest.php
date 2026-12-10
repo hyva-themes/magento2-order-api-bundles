@@ -193,24 +193,86 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function anOrderReadOverTheApiAndPostedAsANewOneIsLinkedAgainstTheCatalog(): void
+    #[DataProvider('typesTheCatalogAgreesWith')]
+    public function anOrderReadOverTheApiAndPostedAsANewOneIsLinkedAgainstTheCatalog(array $stated): void
     {
-        // every id stripped, nested ones included; the bundle row keeps the two types the read returned
-        $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]], Rows::bundleDescription('fixed', 'separately'));
+        // every id stripped, nested ones included; the bundle row keeps what the read returned of the two types
+        $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]], $stated);
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
-        $catalog = $this->createMock(CatalogComponents::class);
-        $catalog->expects(self::once())->method('place')->willReturnCallback(
-            static fn (Item $row, array $components) => new CatalogMatch(
-                [new LinkedComponent($components[0], 9, 'Floor lamp', 9, 'Arc Floor Lamp', 100, 100, 1)],
-                BundlePriceType::Dynamic,
-                BundleShipmentType::Together,
-            ),
-        );
 
-        $this->linker($catalog)->link($this->order([$bundle, $lamp]));
+        $this->linker($this->catalogOfADynamicBundleShippedTogether())->link($this->order([$bundle, $lamp]));
 
         self::assertSame($bundle, $lamp->getParentItem());
-        self::assertSame(0, $bundle->getProductOptions()['product_calculations'], 'the catalog\'s types, as for any undescribed bundle');
+        self::assertSame(0, $bundle->getProductOptions()['product_calculations'], 'dynamic: the components carry the money');
+        self::assertSame(0, $bundle->getProductOptions()['shipment_type'], 'shipped together');
+    }
+
+    public static function typesTheCatalogAgreesWith(): array
+    {
+        return [
+            'both types stated as the catalog has them' => [Rows::bundleDescription('dynamic', 'together')],
+            'the price type stated as the catalog has it' => [['bundle_price_type' => 'dynamic']],
+            'no type stated' => [[]],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('typesTheCatalogDisagreesWith')]
+    public function anUndescribedBundleStatingATypeOtherThanTheCatalogsIsRefused(array $stated, string $refusal): void
+    {
+        $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]], $stated);
+        $lamp = Rows::component('lamp', 40, 2, 0, 'trio');
+        $copy = $lamp->getParentItem();
+
+        try {
+            $this->linker($this->catalogOfADynamicBundleShippedTogether())->link($this->order([$bundle, $lamp]));
+            self::fail('the order was not refused');
+        } catch (LocalizedException $e) {
+            self::assertSame($refusal, $e->getMessage());
+        }
+
+        self::assertNull($bundle->getProductOptions());
+        self::assertSame($copy, $lamp->getParentItem());
+    }
+
+    public static function typesTheCatalogDisagreesWith(): array
+    {
+        return [
+            'another price type' => [
+                Rows::bundleDescription('fixed', 'together'),
+                'The bundle "trio" states the price type "fixed", and the catalog has "dynamic" for it. '
+                    . 'Send the whole description to link it as sold, or leave the types out.',
+            ],
+            'another shipment type' => [
+                Rows::bundleDescription('dynamic', 'separately'),
+                'The bundle "trio" states the shipment type "separately", and the catalog has "together" for it. '
+                    . 'Send the whole description to link it as sold, or leave the types out.',
+            ],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('valuesThatAreNoType')]
+    public function anUndescribedBundleStatingAValueThatIsNoTypeIsRefusedBeforeTheCatalogIsRead(array $stated, string $refusal): void
+    {
+        $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]], $stated);
+        $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
+
+        self::assertSame($refusal, $this->refusal([$bundle, $lamp]));
+    }
+
+    public static function valuesThatAreNoType(): array
+    {
+        return [
+            'a price type' => [
+                Rows::bundleDescription('Fixed', 'together'),
+                'The bundle "trio" states the price type "Fixed"; send "dynamic" or "fixed".',
+            ],
+            'a shipment type' => [
+                ['bundle_shipment_type' => 'apart'],
+                'The bundle "trio" states the shipment type "apart"; send "together" or "separately".',
+            ],
+        ];
     }
 
     #[Test]
@@ -587,6 +649,19 @@ class BundleRowLinkerTest extends TestCase
             $catalog,
             new CheckoutOptions(new Json()),
         );
+    }
+
+    private function catalogOfADynamicBundleShippedTogether(): CatalogComponents
+    {
+        $catalog = $this->createMock(CatalogComponents::class);
+        $catalog->expects(self::once())->method('place')->willReturnCallback(
+            static fn (Item $row, array $components) => new CatalogMatch(
+                [new LinkedComponent($components[0], 9, 'Floor lamp', 9, 'Arc Floor Lamp', 100, 100, 1)],
+                BundlePriceType::Dynamic,
+                BundleShipmentType::Together,
+            ),
+        );
+        return $catalog;
     }
 
     private function catalogNeverAsked(): CatalogComponents

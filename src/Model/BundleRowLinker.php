@@ -31,7 +31,8 @@ use Magento\Sales\Model\Order\Item;
  * takes no new component.
  *
  * A bundle whose rows carry a description is linked from it alone; one that
- * carries none is linked against the catalog.
+ * carries none is linked against the catalog, and a type its bundle row
+ * states has to be the catalog's.
  */
 class BundleRowLinker
 {
@@ -81,6 +82,7 @@ class BundleRowLinker
             return fn () => $this->checkoutOptions->write($bundle, $linked, $description->priceType, $description->shipmentType, $chosen);
         }
         $match = $this->catalogComponents->place($bundle, $components, $chosen, $baseToOrderRate);
+        $this->descriptionReader->refuseOtherTypes($bundle, $match->priceType, $match->shipmentType);
         return fn () => $this->checkoutOptions->write($bundle, $match->components, $match->priceType, $match->shipmentType, $chosen);
     }
 

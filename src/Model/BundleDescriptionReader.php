@@ -33,7 +33,9 @@ class BundleDescriptionReader
         }
         // The order read returns the two bundle-row types and nothing on the components, so a read order
         // posted as a new one carries just those; with no component stating anything, it is undescribed.
+        // A type the row states still has to be one; refuseOtherTypes() holds it to the catalog's.
         if (!$this->statesAnything(array_values($componentValues))) {
+            $this->statedTypes($bundle, $bundleValues);
             return null;
         }
         $missing = $this->missing($bundle, $bundleValues, $components, $componentValues);
@@ -55,6 +57,48 @@ class BundleDescriptionReader
             $this->shipmentType($bundle, (string) $bundleValues[DescriptionAttribute::ShipmentType->value]),
             $descriptions,
         );
+    }
+
+    /**
+     * Holds an undescribed bundle's row to the types the catalog gives the bundle: a type the row states
+     * decides which rows carry the money or ship, so one the catalog disagrees with is refused, not replaced.
+     *
+     * @throws LocalizedException when the row states a value that is no type, or a type other than the catalog's
+     */
+    public function refuseOtherTypes(Item $bundle, BundlePriceType $catalogPriceType, BundleShipmentType $catalogShipmentType): void
+    {
+        [$priceType, $shipmentType] = $this->statedTypes($bundle, $this->values($bundle, $this->attributes(onBundleRow: true)));
+        if ($priceType !== null && $priceType !== $catalogPriceType) {
+            throw new LocalizedException(__(
+                'The bundle "%1" states the price type "%2", and the catalog has "%3" for it. Send the whole description to link it as sold, or leave the types out.',
+                $bundle->getSku(),
+                $priceType->value,
+                $catalogPriceType->value,
+            ));
+        }
+        if ($shipmentType !== null && $shipmentType !== $catalogShipmentType) {
+            throw new LocalizedException(__(
+                'The bundle "%1" states the shipment type "%2", and the catalog has "%3" for it. Send the whole description to link it as sold, or leave the types out.',
+                $bundle->getSku(),
+                $shipmentType->value,
+                $catalogShipmentType->value,
+            ));
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $bundleValues the bundle row's values by attribute code
+     * @return array{0: BundlePriceType|null, 1: BundleShipmentType|null} null where the row states none
+     * @throws LocalizedException when the row states a value that is no type
+     */
+    private function statedTypes(Item $bundle, array $bundleValues): array
+    {
+        $priceType = $bundleValues[DescriptionAttribute::PriceType->value];
+        $shipmentType = $bundleValues[DescriptionAttribute::ShipmentType->value];
+        return [
+            $priceType === null ? null : $this->priceType($bundle, (string) $priceType),
+            $shipmentType === null ? null : $this->shipmentType($bundle, (string) $shipmentType),
+        ];
     }
 
     /**
