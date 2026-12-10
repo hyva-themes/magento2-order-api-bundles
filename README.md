@@ -2,7 +2,7 @@
 
 `POST /V1/orders` can't store a bundle the way the checkout does. `Hyva_OrderApiBundles` closes that gap: it links the components a client posts to their bundle item, so invoices, shipments, credit memos, cancellations, stock and the customer's order history read the order as a bundle.
 
-Stock reads the order as a bundle once something reserves the order's stock: an order saved through the order repository doesn't reserve stock in core. That takes `hyva-themes/magento2-inventory-order-reservation` or the client's own module.
+For stock, that holds once something takes the order's stock: core reserves or deducts stock when the checkout places an order, not when the order repository saves one. That takes `hyva-themes/magento2-inventory-order-reservation` or the client's own module.
 
 ## The problem
 
@@ -37,7 +37,7 @@ Whether a row needs linking depends only on the rows, so a save that failed and 
 
 ## The wire shape
 
-Magento's own: the bundle is one item of `product_type: "bundle"` carrying `product_option.extension_attributes.bundle_options`. Each component follows it and names it in `parent_item`, by the bundle's `sku` and with `product_type: "bundle"`. With the type, a `parent_item` whose sku isn't a bundle row before it is refused; without it, the component is taken for something other than a bundle's and stored as it arrived.
+Magento's own: the bundle is one item of `product_type: "bundle"` carrying `product_option.extension_attributes.bundle_options`. Each component follows it and names it in `parent_item`, by the bundle's `sku` and with `product_type: "bundle"`. Send the type: a `parent_item` without it is taken for another kind of parent, so a typo in the sku stores the component unlinked instead of refusing the order.
 
 ```json
 {"entity": {"items": [
@@ -124,11 +124,11 @@ composer require hyva-themes/magento2-order-api-bundles
 bin/magento setup:upgrade
 ```
 
-The module has no tables and no configuration.
+The module needs Magento 2.4.7 and higher on PHP 8.2 to 8.5. It has no tables and no configuration.
 
 ## Tests
 
-The unit tests run standalone with PHPUnit 10 against Magento's vendor autoloader: `MAGENTO_VENDOR_PATH` set to a Magento install's `vendor/autoload.php` (the file, not the directory), or a sibling Magento install. The PHPUnit 10 phar isn't in the repository; get it from `https://phar.phpunit.de/phpunit-10.phar`. The PHPUnit in Magento 2.4.9's `vendor/` is version 12, which collects almost none of these tests and still reports success.
+The unit tests run standalone with PHPUnit 10 against Magento's vendor autoloader: `MAGENTO_VENDOR_PATH` set to a Magento install's `vendor/autoload.php` (the file, not the directory), or a sibling Magento install. The PHPUnit 10 phar isn't in the repository; get it from `https://phar.phpunit.de/phpunit-10.phar`. `phpunit.xml.dist` is written for PHPUnit 10, so don't run it with the PHPUnit 12 in Magento 2.4.9's `vendor/`.
 
 ```bash
 MAGENTO_VENDOR_PATH=/path/to/magento/vendor/autoload.php php phpunit-10.phar
