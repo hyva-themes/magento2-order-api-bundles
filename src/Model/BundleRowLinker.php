@@ -109,8 +109,8 @@ class BundleRowLinker
         $linkedAlready = $this->rowsSomeRowPointsAt($items, $onTheOrder);
         // A new component that names a stored bundle row by sku is refused: linking it would rewrite the options
         // the bundle row was stored with. That holds whether or not stored rows point at the bundle row.
+        // The nearest bundle row so far by sku; null where that row is stored.
         $bundleBySku = [];
-        $storedBundleBySku = [];
         $grouped = [];
         foreach ($items as $item) {
             $namedParent = $item->getParentItem();
@@ -118,7 +118,6 @@ class BundleRowLinker
                 $isStoredRow = (int) $item->getItemId() > 0;
                 if ($item->getProductType() === ProductType::TYPE_BUNDLE && ($isStoredRow || !isset($linkedAlready[spl_object_id($item)]))) {
                     $bundleBySku[(string) $item->getSku()] = $isStoredRow ? null : $item;
-                    $storedBundleBySku[(string) $item->getSku()] = $isStoredRow;
                 }
                 continue;
             }
@@ -130,7 +129,7 @@ class BundleRowLinker
                 if ($namedParent->getProductType() !== ProductType::TYPE_BUNDLE) {
                     continue;
                 }
-                if ($storedBundleBySku[(string) $namedParent->getSku()] ?? false) {
+                if (array_key_exists((string) $namedParent->getSku(), $bundleBySku)) {
                     throw new LocalizedException(__(
                         'The line "%1" names the bundle "%2" by sku, and that bundle row is already stored. A new line is not linked to a stored bundle by sku.',
                         $item->getSku(),
