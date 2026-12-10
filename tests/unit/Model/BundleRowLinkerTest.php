@@ -97,14 +97,40 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    public function a_quantity_per_bundle_may_be_a_decimal(): void
+    public function a_quantity_per_bundle_may_be_a_decimal_on_a_line_sold_in_decimals(): void
     {
         $bundle = Rows::bundle('rope', 190, 2, [[3, [31]]], Rows::bundleDescription());
         $rope = Rows::component('rope-m', 60, 3, 4, 'rope', Rows::componentDescription(3, 31, 4));
+        $rope->setData('is_qty_decimal', 1);
 
         $this->linker($this->catalogNeverAsked())->link($this->order([$bundle, $rope]));
 
         self::assertSame(1.5, json_decode($rope->getProductOptions()['bundle_selection_attributes'], true)['qty']);
+    }
+
+    #[Test]
+    public function a_quantity_per_bundle_that_is_not_whole_is_refused_on_a_line_sold_in_units(): void
+    {
+        $bundle = Rows::bundle('rope', 190, 2, [[3, [31]]], Rows::bundleDescription());
+        $rope = Rows::component('rope-m', 60, 3, 4, 'rope', Rows::componentDescription(3, 31, 4));
+
+        self::assertSame(
+            'The line "rope-m" sells 1.5 per bundle of "rope". Send a whole number per bundle, or set is_qty_decimal on the line.',
+            $this->refusal([$bundle, $rope]),
+        );
+    }
+
+    #[Test]
+    public function a_quantity_per_bundle_that_cannot_be_stored_is_refused(): void
+    {
+        $bundle = Rows::bundle('rope', 190, 3, [[3, [31]]], Rows::bundleDescription());
+        $rope = Rows::component('rope-m', 60, 1, 4, 'rope', Rows::componentDescription(3, 31, 4));
+        $rope->setData('is_qty_decimal', 1);
+
+        self::assertSame(
+            'The line "rope-m" sells 1 for 3 bundles of "rope", which is not a quantity per bundle of at most 4 decimals.',
+            $this->refusal([$bundle, $rope]),
+        );
     }
 
     #[Test]

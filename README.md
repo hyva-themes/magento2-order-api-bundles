@@ -53,7 +53,7 @@ Magento's own: the bundle is one item of `product_type: "bundle"` carrying `prod
 ]}}
 ```
 
-A component's quantity per bundle is its `qty_ordered` divided by the bundle row's, so it can be a decimal. `option_qty` is an integer on Magento's interface, so it's only checked, never used to carry the quantity.
+A component's quantity per bundle isn't posted: it's the component's `qty_ordered` divided by the bundle row's. Magento keeps it with 4 decimals, and its invoices, shipments and stock cut what they derive from it to a whole number unless the component row has `is_qty_decimal`. So it has to be a whole number, or the component row has to send `is_qty_decimal: true` and the quantity per bundle has to come out at 4 decimals at most (3 m of rope over 2 bundles is 1.5 per bundle; 1 over 3 bundles is refused). `option_qty` is an integer on Magento's interface, so it's only checked, never used to carry the quantity.
 
 ### The bundle description
 
@@ -82,7 +82,7 @@ The order is refused with HTTP 400 and isn't saved when:
 2. a bundle row that a component names chooses no selections
 3. a bundle carries part of a description (the message names what's missing on which row)
 4. with a description: a component names a selection the bundle row doesn't choose under that option, a chosen selection has no component, or two components name one selection
-5. a bundle or a component is ordered in a quantity that isn't above 0, or, for an option with a single selection, a component sells a different quantity per bundle than the row's `option_qty`
+5. a bundle or a component is ordered in a quantity that isn't above 0; a component's quantity per bundle isn't whole and the row has no `is_qty_decimal`, or doesn't come out at 4 decimals; or, for an option with a single selection, a component sells a different quantity per bundle than the row's `option_qty`
 6. without a description: the catalog's bundle doesn't hold a chosen selection, or can't place a component
 
 The module never refuses a described bundle because of the catalog.
