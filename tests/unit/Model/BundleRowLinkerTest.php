@@ -497,6 +497,46 @@ class BundleRowLinkerTest extends TestCase
         self::assertNotSame($first, $lamp->getParentItem());
     }
 
+    #[Test]
+    #[DataProvider('catalogFailures')]
+    public function aCatalogFailureOnTheSecondBundleLeavesTheFirstUnlinked(\Exception $failure): void
+    {
+        $first = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
+        $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
+        $copy = $lamp->getParentItem();
+        $second = Rows::bundle('pair', 180, 1, [[1, [101], 1]]);
+        $chair = Rows::component('chair', 50, 1, 30, 'pair');
+        $catalog = $this->createMock(CatalogComponents::class);
+        $catalog->expects(self::exactly(2))->method('place')->willReturnCallback(
+            static fn (Item $row, array $components) => $row === $first
+                ? new CatalogMatch(
+                    [new LinkedComponent($components[0], 9, 'Floor lamp', 9, 'Arc Floor Lamp', 100, 100, 1)],
+                    BundlePriceType::Dynamic,
+                    BundleShipmentType::Together,
+                )
+                : throw $failure,
+        );
+
+        try {
+            $this->linker($catalog)->link($this->order([$first, $lamp, $second, $chair]));
+            self::fail('the order was not refused');
+        } catch (\Exception $e) {
+            self::assertSame($failure, $e);
+        }
+
+        self::assertNull($first->getProductOptions());
+        self::assertSame($copy, $lamp->getParentItem());
+        self::assertNull($lamp->getProductOptions());
+    }
+
+    public static function catalogFailures(): array
+    {
+        return [
+            'a refusal' => [new LocalizedException(__('The bundle "pair" names the selection 101, which the catalog does not hold for it.'))],
+            'an error reading the catalog' => [new \RuntimeException('connection lost')],
+        ];
+    }
+
     // ---- helpers
 
     /**
