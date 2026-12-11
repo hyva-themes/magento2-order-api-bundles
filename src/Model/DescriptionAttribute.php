@@ -1,7 +1,7 @@
 <?php
 /**
  * Hyvä Themes - https://hyva.io
- * Copyright © Hyvä Themes. All rights reserved.
+ * Copyright © Hyvä Themes 2020-present. All rights reserved.
  * See COPYING.txt for license details.
  */
 
@@ -33,21 +33,5 @@ enum DescriptionAttribute: string
     public function getter(): string
     {
         return 'get' . str_replace('_', '', ucwords($this->value, '_'));
-    }
-
-    /**
-     * @return self[]
-     */
-    public static function onBundleRow(): array
-    {
-        return array_values(array_filter(self::cases(), static fn (self $case): bool => $case->isOnBundleRow()));
-    }
-
-    /**
-     * @return self[]
-     */
-    public static function onComponent(): array
-    {
-        return array_values(array_filter(self::cases(), static fn (self $case): bool => !$case->isOnBundleRow()));
     }
 }

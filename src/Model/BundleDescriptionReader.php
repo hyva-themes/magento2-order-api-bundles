@@ -1,7 +1,7 @@
 <?php
 /**
  * Hyvä Themes - https://hyva.io
- * Copyright © Hyvä Themes. All rights reserved.
+ * Copyright © Hyvä Themes 2020-present. All rights reserved.
  * See COPYING.txt for license details.
  */
 
@@ -21,17 +21,21 @@ class BundleDescriptionReader
 {
     /**
      * @param Item[] $components the rows that name this bundle
-     * @return BundleDescription|null null when no row of the bundle carries any part of a description
+     * @return BundleDescription|null null when no component of the bundle carries any part of a description
      * @throws LocalizedException when the description is incomplete or holds a value that cannot be one
      */
     public function read(Item $bundle, array $components): ?BundleDescription
     {
-        $bundleValues = $this->values($bundle, DescriptionAttribute::onBundleRow());
+        $bundleValues = $this->values($bundle, $this->attributes(onBundleRow: true));
         $componentValues = [];
         foreach ($components as $component) {
-            $componentValues[spl_object_id($component)] = $this->values($component, DescriptionAttribute::onComponent());
+            $componentValues[spl_object_id($component)] = $this->values($component, $this->attributes(onBundleRow: false));
         }
-        if (!$this->statesAnything([$bundleValues, ...array_values($componentValues)])) {
+        // The order read returns the two bundle-row types and nothing on the components, so a read order
+        // posted as a new one carries just those; with no component stating anything, it is undescribed.
+        // A type the row states still has to be one; refuseOtherTypes() holds it to the catalog's.
+        if (!$this->statesAnything(array_values($componentValues))) {
+            $this->refuseValuesThatAreNoType($bundle, $bundleValues);
             return null;
         }
         $missing = $this->missing($bundle, $bundleValues, $components, $componentValues);
@@ -53,6 +57,68 @@ class BundleDescriptionReader
             $this->shipmentType($bundle, (string) $bundleValues[DescriptionAttribute::ShipmentType->value]),
             $descriptions,
         );
+    }
+
+    /**
+     * Holds an undescribed bundle's row to the types the catalog gives the bundle: a type the row states
+     * decides which rows carry the money or ship, so one the catalog disagrees with is refused, not replaced.
+     *
+     * @throws LocalizedException when the row states a value that is no type, or a type other than the catalog's
+     */
+    public function refuseOtherTypes(Item $bundle, BundlePriceType $catalogPriceType, BundleShipmentType $catalogShipmentType): void
+    {
+        [$priceType, $shipmentType] = $this->statedTypes($bundle, $this->values($bundle, $this->attributes(onBundleRow: true)));
+        if ($priceType !== null && $priceType !== $catalogPriceType) {
+            throw new LocalizedException(__(
+                'The bundle "%1" states the price type "%2", and the catalog has "%3" for it. Send the whole description to link it as sold, or leave the types out.',
+                $bundle->getSku(),
+                $priceType->value,
+                $catalogPriceType->value,
+            ));
+        }
+        if ($shipmentType !== null && $shipmentType !== $catalogShipmentType) {
+            throw new LocalizedException(__(
+                'The bundle "%1" states the shipment type "%2", and the catalog has "%3" for it. Send the whole description to link it as sold, or leave the types out.',
+                $bundle->getSku(),
+                $shipmentType->value,
+                $catalogShipmentType->value,
+            ));
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $bundleValues the bundle row's values by attribute code
+     * @throws LocalizedException when the row states a value that is no type
+     */
+    private function refuseValuesThatAreNoType(Item $bundle, array $bundleValues): void
+    {
+        $this->statedTypes($bundle, $bundleValues);
+    }
+
+    /**
+     * @param array<string, mixed> $bundleValues the bundle row's values by attribute code
+     * @return array{0: BundlePriceType|null, 1: BundleShipmentType|null} null where the row states none
+     * @throws LocalizedException when the row states a value that is no type
+     */
+    private function statedTypes(Item $bundle, array $bundleValues): array
+    {
+        $priceType = $bundleValues[DescriptionAttribute::PriceType->value];
+        $shipmentType = $bundleValues[DescriptionAttribute::ShipmentType->value];
+        return [
+            $priceType === null ? null : $this->priceType($bundle, (string) $priceType),
+            $shipmentType === null ? null : $this->shipmentType($bundle, (string) $shipmentType),
+        ];
+    }
+
+    /**
+     * @return DescriptionAttribute[]
+     */
+    private function attributes(bool $onBundleRow): array
+    {
+        return array_values(array_filter(
+            DescriptionAttribute::cases(),
+            static fn (DescriptionAttribute $attribute): bool => $attribute->isOnBundleRow() === $onBundleRow,
+        ));
     }
 
     /**

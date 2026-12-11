@@ -1,7 +1,7 @@
 <?php
 /**
  * Hyvä Themes - https://hyva.io
- * Copyright © Hyvä Themes. All rights reserved.
+ * Copyright © Hyvä Themes 2020-present. All rights reserved.
  * See COPYING.txt for license details.
  */
 
@@ -19,6 +19,11 @@ use Magento\Sales\Model\Order\Item;
  */
 class DescribedComponents
 {
+    public function __construct(
+        private readonly Quantities $quantities,
+    ) {
+    }
+
     /**
      * @param Item[] $components
      * @return LinkedComponent[]
@@ -47,7 +52,7 @@ class DescribedComponents
                 ));
             }
             $claimed[$said->selectionId] = true;
-            $qtyPerBundle = Quantities::perBundle($bundle, $component);
+            $qtyPerBundle = $this->quantities->perBundle($bundle, $component);
             $this->refuseOtherQuantity($bundle, $component, $chosen->statedQtyPerBundle($said->optionId), $qtyPerBundle);
             $linked[] = new LinkedComponent(
                 $component,
@@ -55,6 +60,7 @@ class DescribedComponents
                 $said->optionTitle,
                 $said->selectionId,
                 (string) $component->getName(),
+                $said->selectionPrice,
                 $said->selectionPrice,
                 $qtyPerBundle,
             );
@@ -75,7 +81,7 @@ class DescribedComponents
      */
     private function refuseOtherQuantity(Item $bundle, Item $component, ?float $stated, float $qtyPerBundle): void
     {
-        if ($stated === null || Quantities::same($stated, $qtyPerBundle)) {
+        if ($stated === null || $this->quantities->same($stated, $qtyPerBundle)) {
             return;
         }
         throw new LocalizedException(__(

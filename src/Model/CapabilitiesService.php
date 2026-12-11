@@ -1,7 +1,7 @@
 <?php
 /**
  * Hyvä Themes - https://hyva.io
- * Copyright © Hyvä Themes. All rights reserved.
+ * Copyright © Hyvä Themes 2020-present. All rights reserved.
  * See COPYING.txt for license details.
  */
 
@@ -21,9 +21,6 @@ class CapabilitiesService implements CapabilitiesInterface
     ) {
     }
 
-    /**
-     * The package's version and the attributes of a bundle description.
-     */
     public function get(): Capabilities
     {
         return $this->capabilitiesFactory->create([

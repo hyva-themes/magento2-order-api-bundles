@@ -1,7 +1,7 @@
 <?php
 /**
  * Hyvä Themes - https://hyva.io
- * Copyright © Hyvä Themes. All rights reserved.
+ * Copyright © Hyvä Themes 2020-present. All rights reserved.
  * See COPYING.txt for license details.
  */
 
@@ -20,11 +20,6 @@ enum BundleShipmentType: string
 {
     case Together = 'together';
     case Separately = 'separately';
-
-    public static function fromCatalog(int $shipmentType): self
-    {
-        return $shipmentType === AbstractType::SHIPMENT_SEPARATELY ? self::Separately : self::Together;
-    }
 
     /**
      * The bundle row's `shipment_type`, which shipments read.

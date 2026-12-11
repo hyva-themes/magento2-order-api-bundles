@@ -1,7 +1,7 @@
 <?php
 /**
  * Hyvä Themes - https://hyva.io
- * Copyright © Hyvä Themes. All rights reserved.
+ * Copyright © Hyvä Themes 2020-present. All rights reserved.
  * See COPYING.txt for license details.
  */
 
@@ -27,9 +27,6 @@ class Capabilities implements CapabilitiesInterface
         return $this->version;
     }
 
-    /**
-     * @return string[]
-     */
     public function getAttributes(): array
     {
         return $this->attributes;

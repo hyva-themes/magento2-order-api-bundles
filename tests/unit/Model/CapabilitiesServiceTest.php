@@ -1,7 +1,7 @@
 <?php
 /**
  * Hyvä Themes - https://hyva.io
- * Copyright © Hyvä Themes. All rights reserved.
+ * Copyright © Hyvä Themes 2020-present. All rights reserved.
  * See COPYING.txt for license details.
  */
 
@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
 class CapabilitiesServiceTest extends TestCase
 {
     #[Test]
-    public function it_answers_the_installed_version_and_every_description_attribute(): void
+    public function itAnswersTheInstalledVersionAndEveryDescriptionAttribute(): void
     {
         $answer = $this->service('0.1.0')->get();
 
@@ -32,7 +32,7 @@ class CapabilitiesServiceTest extends TestCase
     }
 
     #[Test]
-    public function a_package_composer_did_not_install_answers_unknown(): void
+    public function aPackageComposerDidNotInstallAnswersUnknown(): void
     {
         self::assertSame('unknown', $this->service(null)->get()->getVersion());
     }

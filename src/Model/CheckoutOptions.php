@@ -1,7 +1,7 @@
 <?php
 /**
  * Hyvä Themes - https://hyva.io
- * Copyright © Hyvä Themes. All rights reserved.
+ * Copyright © Hyvä Themes 2020-present. All rights reserved.
  * See COPYING.txt for license details.
  */
 
@@ -44,7 +44,7 @@ class CheckoutOptions
             $displayOptions[$optionId]['value'][] = [
                 'title' => $linked->selectionTitle,
                 'qty' => $linked->qtyPerBundle,
-                'price' => $linked->unitPrice * $linked->qtyPerBundle,
+                'price' => $linked->listedUnitPrice * $linked->qtyPerBundle,
             ];
             $componentOptions = $linked->item->getProductOptions() ?: [];
             $componentOptions['info_buyRequest'] = $buyRequest;

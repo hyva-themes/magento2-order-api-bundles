@@ -1,7 +1,7 @@
 <?php
 /**
  * Hyvä Themes - https://hyva.io
- * Copyright © Hyvä Themes. All rights reserved.
+ * Copyright © Hyvä Themes 2020-present. All rights reserved.
  * See COPYING.txt for license details.
  */
 
@@ -9,9 +9,11 @@ declare(strict_types=1);
 
 namespace Hyva\OrderApiBundles\Model;
 
+use Magento\Bundle\Model\Product\Price;
 use Magento\Bundle\Model\Product\Type as BundleType;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product;
+use Magento\Catalog\Model\Product\Type\AbstractType;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Sales\Model\Order\Item;
@@ -26,6 +28,7 @@ class CatalogComponents
 {
     public function __construct(
         private readonly ProductRepositoryInterface $productRepository,
+        private readonly Quantities $quantities,
     ) {
     }
 
@@ -33,12 +36,12 @@ class CatalogComponents
      * @param Item[] $components
      * @throws LocalizedException when the catalog's bundle cannot place a component or a chosen selection
      */
-    public function place(Item $bundle, array $components, ChosenSelections $chosen): CatalogMatch
+    public function place(Item $bundle, array $components, ChosenSelections $chosen, float $baseToOrderRate): CatalogMatch
     {
         $product = $this->bundleProduct($bundle);
         /** @var BundleType $type */
         $type = $product->getTypeInstance();
-        $priceType = BundlePriceType::fromCatalog((int) $product->getPriceType());
+        $priceType = (int) $product->getPriceType() === Price::PRICE_TYPE_FIXED ? BundlePriceType::Fixed : BundlePriceType::Dynamic;
         $options = $type->getOptionsByIds($chosen->optionIds(), $product);
         $selections = $type->getSelectionsByIds($chosen->selectionIds(), $product)->getItems();
         $this->refuseUnknownSelections($bundle, $chosen->selectionIds(), $selections);
@@ -47,7 +50,7 @@ class CatalogComponents
         $unmatched = $components;
         foreach ($selections as $selection) {
             $optionId = (int) $selection->getOptionId();
-            if (!$chosen->hasOption($optionId)) {
+            if (!$chosen->holds($optionId, (int) $selection->getSelectionId())) {
                 throw new LocalizedException(__(
                     'The bundle "%1" names the selection "%2" under an option it does not belong to.',
                     $bundle->getSku(),
@@ -68,16 +71,21 @@ class CatalogComponents
                 ));
             }
             $option = $options->getItemById($optionId);
+            // A dynamic bundle's rows carry the money, in the order's currency as posted. A fixed bundle's
+            // selection prices come from the catalog, in the base currency; the bundle row lists them in the
+            // order's currency, as the checkout does.
+            $unitPrice = $priceType === BundlePriceType::Dynamic
+                ? (float) $component->getPrice()
+                : (float) $product->getPriceModel()->getSelectionFinalTotalPrice($product, $selection, 0, 1);
             $linked[] = new LinkedComponent(
                 $component,
                 $optionId,
                 (string) ($option?->getTitle() ?: $option?->getDefaultTitle()),
                 (int) $selection->getSelectionId(),
                 (string) $selection->getName(),
-                $priceType === BundlePriceType::Dynamic
-                    ? (float) $component->getPrice()
-                    : (float) $product->getPriceModel()->getSelectionFinalTotalPrice($product, $selection, 0, 1),
-                Quantities::perBundle($bundle, $component),
+                $unitPrice,
+                $priceType === BundlePriceType::Dynamic ? $unitPrice : $unitPrice * $baseToOrderRate,
+                $this->quantities->perBundle($bundle, $component),
             );
         }
         if ($unmatched !== []) {
@@ -90,7 +98,9 @@ class CatalogComponents
         return new CatalogMatch(
             $linked,
             $priceType,
-            BundleShipmentType::fromCatalog((int) $product->getShipmentType()),
+            (int) $product->getShipmentType() === AbstractType::SHIPMENT_SEPARATELY
+                ? BundleShipmentType::Separately
+                : BundleShipmentType::Together,
         );
     }
 
@@ -143,7 +153,7 @@ class CatalogComponents
             if ((int) $component->getProductId() !== $productId) {
                 continue;
             }
-            if ($statedQty !== null && !Quantities::same(Quantities::perBundle($bundle, $component), $statedQty)) {
+            if ($statedQty !== null && !$this->quantities->same($this->quantities->perBundle($bundle, $component), $statedQty)) {
                 continue;
             }
             unset($unmatched[$index]);

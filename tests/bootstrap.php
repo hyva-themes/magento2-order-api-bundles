@@ -1,7 +1,7 @@
 <?php
 /**
  * Hyvä Themes - https://hyva.io
- * Copyright © Hyvä Themes. All rights reserved.
+ * Copyright © Hyvä Themes 2020-present. All rights reserved.
  * See COPYING.txt for license details.
  *
  * Bootstrap for the module's standalone unit tests: Magento's vendor
@@ -13,14 +13,23 @@
 declare(strict_types=1);
 
 $moduleRoot = __DIR__ . '/..';
+$vendorPath = getenv('MAGENTO_VENDOR_PATH') ?: null;
+if ($vendorPath !== null && !is_file($vendorPath)) {
+    fwrite(STDERR, sprintf(
+        "tests: MAGENTO_VENDOR_PATH is \"%s\", which is not a file. Set it to a Magento install's vendor/autoload.php, not the vendor directory.\n",
+        $vendorPath,
+    ));
+    // phpcs:ignore Magento2.Security.LanguageConstruct.ExitUsage
+    exit(1);
+}
 $candidates = [
-    getenv('MAGENTO_VENDOR_PATH') ?: null,
+    $vendorPath,
     realpath($moduleRoot . '/../../vendor/autoload.php'),
     realpath($moduleRoot . '/vendor/autoload.php'),
 ];
 $autoload = null;
 foreach ($candidates as $candidate) {
-    if (is_string($candidate) && $candidate !== '' && file_exists($candidate)) {
+    if (is_string($candidate) && $candidate !== '' && is_file($candidate)) {
         $autoload = $candidate;
         break;
     }
@@ -38,6 +47,5 @@ $loader->addPsr4('Hyva\\OrderApiBundles\\Test\\Unit\\', $moduleRoot . '/tests/un
 // capabilities factory does not exist, so the mock generator gets a
 // declaration of the generated shape.
 if (!class_exists(\Hyva\OrderApiBundles\Model\Data\CapabilitiesFactory::class)) {
-    // phpcs:ignore Squiz.PHP.Eval.Discouraged, Magento2.Security.InsecureFunction.Found -- a static class skeleton, no input
-    eval('namespace Hyva\\OrderApiBundles\\Model\\Data; class CapabilitiesFactory { public function create(array $data = []) {} }');
+    require __DIR__ . '/stubs/CapabilitiesFactory.php';
 }
