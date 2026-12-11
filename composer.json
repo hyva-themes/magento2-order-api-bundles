@@ -1,0 +1,47 @@
+{
+    "name": "hyva-themes/magento2-order-api-bundles",
+    "description": "Lets an order created through Magento's order API hold a real bundle: links the components a client posts to their bundle item, the way the checkout does, so invoices, shipments, credit memos and stock read the rows as a bundle.",
+    "type": "magento2-module",
+    "license": [
+        "OSL-3.0",
+        "AFL-3.0"
+    ],
+    "keywords": [
+        "magento2",
+        "bundle",
+        "rest-api",
+        "orders"
+    ],
+    "authors": [
+        {
+            "name": "Hyvä Themes B.V.",
+            "homepage": "https://hyva.io"
+        }
+    ],
+    "require": {
+        "php": "~8.2.0 || ~8.3.0 || ~8.4.0 || ~8.5.0",
+        "composer-runtime-api": "^2.0",
+        "magento/framework": ">=103.0.7",
+        "magento/module-sales": ">=103.0.7",
+        "magento/module-catalog": ">=104.0.7",
+        "magento/module-bundle": ">=101.0.7"
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "0.1.x-dev"
+        }
+    },
+    "autoload": {
+        "files": [
+            "src/registration.php"
+        ],
+        "psr-4": {
+            "Hyva\\OrderApiBundles\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Hyva\\OrderApiBundles\\Test\\Unit\\": "tests/unit/"
+        }
+    }
+}
