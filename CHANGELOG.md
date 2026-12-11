@@ -14,3 +14,6 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 * A bundle row that carries only those two, with no description on its components, counts as undescribed, so an order read and posted as a new one is linked against the catalog. A type the row states has to be the catalog's, or the order is refused.
 * `GET /V1/order-api/bundles` reports the installed version and the description attributes, under the ACL resource `Hyva_OrderApiBundles::capabilities`.
 * `composer.json` suggests `hyva-themes/magento2-inventory-order-reservation`, which takes the stock of an order created through the order API, and lists it under `require-dev` for the integration tests.
+
+### Fixed
+* On Magento 2.4.7 and 2.4.8, an order read with `GET /V1/orders/{id}` and posted back with its item ids lost its items' product options: a bundle row kept only its buy request and its components kept nothing ([magento/magento2#38251](https://github.com/magento/magento2/issues/38251)). Every item with an item id now keeps the options it was stored with, as Magento 2.4.9 does in core.
