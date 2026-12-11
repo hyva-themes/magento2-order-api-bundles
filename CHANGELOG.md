@@ -4,7 +4,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## 0.1.0 - Unreleased
+## 0.1.0 (2026-12-11)
 
 ### Added
 * `POST /V1/orders` and `PUT /V1/orders/create` link the bundle components a client posts to their bundle row, and write the product options a checkout order has, so Magento stores a real bundle that invoices, ships, refunds and cancels as one.
