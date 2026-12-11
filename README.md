@@ -138,7 +138,7 @@ The unit tests run standalone with PHPUnit 10 against Magento's vendor autoloade
 MAGENTO_VENDOR_PATH=/path/to/magento/vendor/autoload.php php phpunit-10.phar
 ```
 
-The integration tests need `hyva-themes/magento2-inventory-order-reservation` in the store, because every order they post asks it to reserve stock; without it they're skipped. They run against a live development store with the module installed (`MAGENTO_ROOT`, default `/var/www/html`, so inside the store's container). They post orders through Magento's own request deserialization and the order repository, then invoice, ship, refund and cancel them through the services behind the REST routes:
+The integration tests need `hyva-themes/magento2-inventory-order-reservation` in the store (`require-dev` in `composer.json`), because every order they post asks it to reserve stock; without it they're skipped. They run against a live development store with the module installed (`MAGENTO_ROOT`, default `/var/www/html`, so inside the store's container). They post orders through Magento's own request deserialization and the order repository, then invoice, ship, refund and cancel them through the services behind the REST routes:
 
 ```bash
 php phpunit-10.phar -c phpunit.integration.xml.dist

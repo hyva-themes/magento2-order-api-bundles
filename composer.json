@@ -26,6 +26,12 @@
         "magento/module-catalog": ">=104.0.7",
         "magento/module-bundle": ">=101.0.7"
     },
+    "require-dev": {
+        "hyva-themes/magento2-inventory-order-reservation": "^0.1"
+    },
+    "suggest": {
+        "hyva-themes/magento2-inventory-order-reservation": "Reserves or deducts stock for an order created through the order API. Without it, or a module of your own that does the same, a bundle order is stored correctly but its stock is not taken."
+    },
     "extra": {
         "branch-alias": {
             "dev-main": "0.1.x-dev"
