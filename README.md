@@ -166,6 +166,8 @@ The answer is Magento's own error body. `message` is the sentence with its place
 
 To show the sentence, replace each `%n` with `parameters["n"]`. Match on `reason_code`, not on the sentence: the codes don't change, the wording may.
 
+This is the REST answer. Over SOAP, Magento renumbers a fault's numbered parameters, so each value arrives under the number one higher than its placeholder; `outcome` and `reason_code` arrive as they are.
+
 | `reason_code` | `message` |
 |---|---|
 | `bundle_not_on_order` | The line "%1" names the bundle "%2", which is not on the order before it. |
