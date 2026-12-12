@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 * Every refusal of a posted bundle before the order is saved says which check refused it. The web API's error body keeps its HTTP 400 and its `message`, and its `parameters` now carry `outcome: "bundle_description_refused"` and a `reason_code` per check, with the values under the number of the placeholder each fills, as strings. The README lists every code with its message.
 * `GET /V1/order-api/bundles` answers `companion_ok`: `false` when `hyva-themes/magento2-inventory-order-reservation-msi` is enabled and older than 0.1.2, the release that reads a bundle's component quantities right, or when its version can't be read; `true` otherwise.
 
+### Fixed
+* A linked bundle's rows get the `is_virtual` the checkout gives them, whatever the client posted: a component is virtual when its product is, and the bundle row when every component is. A virtual component posted as shippable was shipped with the bundle and, on a refund, put back into stock. A component whose product the catalog no longer holds keeps what was posted.
+
 ## 0.1.0 (2026-12-11)
 
 ### Added

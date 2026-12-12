@@ -28,7 +28,8 @@ Just before Magento saves the order, the module looks for components that name a
 
 1. points the component at its bundle row, so Magento stores the link;
 2. writes on the bundle row what a checkout order has there: the chosen options (`bundle_options`), which rows carry the money (`product_calculations`) and which rows are shipped (`shipment_type`);
-3. writes on the component what a checkout order has there: `bundle_selection_attributes` and the buy request.
+3. writes on the component what a checkout order has there: `bundle_selection_attributes` and the buy request;
+4. sets `is_virtual` on the component and the bundle row as the checkout does: a component is virtual when its product is, and the bundle row when every component is. What you post for it is replaced, so a virtual component (a warranty, a download) is never shipped or put back into stock. A component whose product the catalog no longer holds keeps the `is_virtual` you posted.
 
 From then on Magento reads the bundle from the order itself, never from the catalog. If the bundle changes in the catalog later, the order is still invoiced, shipped and refunded the way it was sold.
 
@@ -97,7 +98,7 @@ You can tell the store exactly what you sold, so it doesn't have to look the bun
 
 What happens depends on how much of it you send:
 
-- **All six.** The bundle is stored as you describe it, and the catalog isn't read. A sale made before a selection was removed, or before a quantity or a type changed, is stored as it was sold. Send the description if your sales can reach the store later than they were made, as with a point of sale that works offline.
+- **All six.** The bundle is stored as you describe it, and the catalog is read only for whether each component is virtual. A sale made before a selection was removed, or before a quantity or a type changed, is stored as it was sold. Send the description if your sales can reach the store later than they were made, as with a point of sale that works offline.
 - **None.** The bundle is matched against the catalog as it is when the order arrives. The price type and shipment type come from the product, and components are matched to the chosen selections by product id. The same product in two options can't be told apart this way. You may still send `bundle_price_type` or `bundle_shipment_type` on the bundle row; each one you send has to be the product's.
 - **Some of them.** The order is refused. The module never fills a gap in what you sent with what the catalog says now.
 

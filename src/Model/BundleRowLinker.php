@@ -33,7 +33,8 @@ use Magento\Sales\Model\Order\Item;
  *
  * A bundle whose rows carry a description is linked from it alone; one that
  * carries none is linked against the catalog, and a type its bundle row
- * states has to be the catalog's.
+ * states has to be the catalog's. Either way each linked row's `is_virtual`
+ * is the one the checkout gives it (`VirtualRows`).
  */
 class BundleRowLinker
 {
@@ -43,6 +44,7 @@ class BundleRowLinker
         private readonly DescribedComponents $describedComponents,
         private readonly CatalogComponents $catalogComponents,
         private readonly CheckoutOptions $checkoutOptions,
+        private readonly VirtualRows $virtualRows,
     ) {
     }
 
@@ -80,11 +82,19 @@ class BundleRowLinker
         $description = $this->descriptionReader->read($bundle, $components);
         if ($description !== null) {
             $linked = $this->describedComponents->place($bundle, $components, $description, $chosen);
-            return fn () => $this->checkoutOptions->write($bundle, $linked, $description->priceType, $description->shipmentType, $chosen);
+            $writeVirtual = $this->virtualRows->read($bundle, $components);
+            return function () use ($bundle, $linked, $description, $chosen, $writeVirtual): void {
+                $this->checkoutOptions->write($bundle, $linked, $description->priceType, $description->shipmentType, $chosen);
+                $writeVirtual();
+            };
         }
         $match = $this->catalogComponents->place($bundle, $components, $chosen, $baseToOrderRate);
         $this->descriptionReader->refuseOtherTypes($bundle, $match->priceType, $match->shipmentType);
-        return fn () => $this->checkoutOptions->write($bundle, $match->components, $match->priceType, $match->shipmentType, $chosen);
+        $writeVirtual = $this->virtualRows->read($bundle, $components);
+        return function () use ($bundle, $match, $chosen, $writeVirtual): void {
+            $this->checkoutOptions->write($bundle, $match->components, $match->priceType, $match->shipmentType, $chosen);
+            $writeVirtual();
+        };
     }
 
     /**
