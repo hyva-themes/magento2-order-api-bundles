@@ -10,8 +10,8 @@ declare(strict_types=1);
 namespace Hyva\OrderApiBundles\Model;
 
 use Closure;
+use Hyva\OrderApiBundles\Exception\BundleRefusedException;
 use Magento\Catalog\Model\Product\Type as ProductType;
-use Magento\Framework\Exception\LocalizedException;
 use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Sales\Model\Order\Item;
 
@@ -47,7 +47,7 @@ class BundleRowLinker
     }
 
     /**
-     * @throws LocalizedException when a bundle on the order cannot be linked as posted
+     * @throws BundleRefusedException when a bundle on the order cannot be linked as posted
      */
     public function link(OrderInterface $order): void
     {
@@ -72,7 +72,7 @@ class BundleRowLinker
 
     /**
      * @param Item[] $components
-     * @throws LocalizedException
+     * @throws BundleRefusedException
      */
     private function place(Item $bundle, array $components, float $baseToOrderRate): Closure
     {
@@ -93,7 +93,7 @@ class BundleRowLinker
      *
      * @param Item[] $items
      * @return array<int, array{bundle: Item, components: Item[]}> by `spl_object_id` of the bundle row
-     * @throws LocalizedException when a component names a bundle that is not on the order before it, or names
+     * @throws BundleRefusedException when a component names a bundle that is not on the order before it, or names
      *     a stored one by sku
      */
     private function componentsByBundle(array $items): array
@@ -130,13 +130,13 @@ class BundleRowLinker
                     continue;
                 }
                 if (array_key_exists((string) $namedParent->getSku(), $bundleBySku)) {
-                    throw new LocalizedException(__(
+                    throw new BundleRefusedException(RefusalReason::BundleRowStored, __(
                         'The line "%1" names the bundle "%2" by sku, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row.',
                         $item->getSku(),
                         $namedParent->getSku(),
                     ));
                 }
-                throw new LocalizedException(__(
+                throw new BundleRefusedException(RefusalReason::BundleNotOnOrder, __(
                     'The line "%1" names the bundle "%2", which is not on the order before it.',
                     $item->getSku(),
                     $namedParent->getSku(),

@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace Hyva\OrderApiBundles\Model;
 
-use Magento\Framework\Exception\LocalizedException;
+use Hyva\OrderApiBundles\Exception\BundleRefusedException;
 use Magento\Sales\Model\Order\Item;
 
 /**
@@ -27,7 +27,7 @@ class DescribedComponents
     /**
      * @param Item[] $components
      * @return LinkedComponent[]
-     * @throws LocalizedException when the components and the bundle row's choices do not fit one another
+     * @throws BundleRefusedException when the components and the bundle row's choices do not fit one another
      */
     public function place(Item $bundle, array $components, BundleDescription $description, ChosenSelections $chosen): array
     {
@@ -36,7 +36,7 @@ class DescribedComponents
         foreach ($components as $component) {
             $said = $description->of($component);
             if (!$chosen->holds($said->optionId, $said->selectionId)) {
-                throw new LocalizedException(__(
+                throw new BundleRefusedException(RefusalReason::SelectionNotChosen, __(
                     'The line "%1" names selection %2 under option %3, which the bundle "%4" does not choose.',
                     $component->getSku(),
                     $said->selectionId,
@@ -45,7 +45,7 @@ class DescribedComponents
                 ));
             }
             if (isset($claimed[$said->selectionId])) {
-                throw new LocalizedException(__(
+                throw new BundleRefusedException(RefusalReason::SelectionNamedTwice, __(
                     'Two lines of the bundle "%1" name selection %2.',
                     $bundle->getSku(),
                     $said->selectionId,
@@ -67,7 +67,7 @@ class DescribedComponents
         }
         $unsold = array_diff($chosen->selectionIds(), array_keys($claimed));
         if ($unsold !== []) {
-            throw new LocalizedException(__(
+            throw new BundleRefusedException(RefusalReason::ChosenSelectionNotSold, __(
                 'The bundle "%1" chooses selection %2, and no line of it sells it.',
                 $bundle->getSku(),
                 implode(', ', $unsold),
@@ -77,14 +77,14 @@ class DescribedComponents
     }
 
     /**
-     * @throws LocalizedException when the bundle row states a quantity per bundle the line does not sell
+     * @throws BundleRefusedException when the bundle row states a quantity per bundle the line does not sell
      */
     private function refuseOtherQuantity(Item $bundle, Item $component, ?float $stated, float $qtyPerBundle): void
     {
         if ($stated === null || $this->quantities->same($stated, $qtyPerBundle)) {
             return;
         }
-        throw new LocalizedException(__(
+        throw new BundleRefusedException(RefusalReason::QtyDiffersFromOptionQty, __(
             'The line "%1" sells %2 per bundle, and the bundle "%3" states %4.',
             $component->getSku(),
             $qtyPerBundle,
