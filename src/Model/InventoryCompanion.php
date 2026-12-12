@@ -13,9 +13,9 @@ use Magento\Framework\Module\Manager as ModuleManager;
 
 /**
  * The Inventory companion of the stock registration package
- * (`hyva-themes/magento2-inventory-order-reservation-msi`). From 0.1.2 it
- * reserves the stock of a bundle linked by this module by its components;
- * an older one does not read a linked bundle right.
+ * (`hyva-themes/magento2-inventory-order-reservation-msi`). Before 0.1.2 it
+ * reads the invoiced, canceled and refunded quantities of a bundle's
+ * components wrong, and can reserve the wrong stock for a linked bundle.
  *
  * Its release is read from the constant its code carries, which holds for a
  * branch or path install too, else from a release Composer recorded for a

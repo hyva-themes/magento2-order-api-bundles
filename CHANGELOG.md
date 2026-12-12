@@ -4,6 +4,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## 0.1.1 (2026-12-12)
+
+### Added
+* Every refusal of a posted bundle before the order is saved says which check refused it. The web API's error body keeps its HTTP 400 and its `message`, and its `parameters` now carry `outcome: "bundle_description_refused"` and a `reason_code` per check, with the values under the number of the placeholder each fills, as strings. The README lists every code with its message.
+* `GET /V1/order-api/bundles` answers `companion_ok`: `false` when `hyva-themes/magento2-inventory-order-reservation-msi` is enabled and older than 0.1.2, the release that reads a bundle's component quantities right, or when its version can't be read; `true` otherwise.
+
 ## 0.1.0 (2026-12-11)
 
 ### Added

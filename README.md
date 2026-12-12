@@ -152,6 +152,47 @@ The module refuses an order with HTTP 400, and nothing is saved, when:
 
 A bundle with a full description is never refused because of the catalog.
 
+### What a refusal looks like
+
+The answer is Magento's own error body. `message` is the sentence with its placeholders (`%1`, `%2`, …) left in, as Magento sends every error. `parameters` holds the value for each placeholder under its number, every value as a string, and two more keys:
+
+- `outcome` is always `bundle_description_refused`. It tells this refusal apart from any other 400.
+- `reason_code` names the check that refused the order.
+
+```json
+{"message": "The line \"%1\" sells %2 per bundle of \"%3\". Send a whole number per bundle, or set is_qty_decimal on the line.",
+ "parameters": {"1": "rope", "2": "1.5", "3": "rope-kit", "outcome": "bundle_description_refused", "reason_code": "qty_per_bundle_not_whole"}}
+```
+
+To show the sentence, replace each `%n` with `parameters["n"]`. Match on `reason_code`, not on the sentence: the codes don't change, the wording may.
+
+| `reason_code` | `message` |
+|---|---|
+| `bundle_not_on_order` | The line "%1" names the bundle "%2", which is not on the order before it. |
+| `bundle_row_stored` | The line "%1" names the bundle "%2" by sku, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row. |
+| `no_selections` | The bundle "%1" names no selections. |
+| `description_incomplete` | The bundle "%1" is described in part. Send the whole description or none of it. Missing: %2. |
+| `description_value_invalid` | The line "%1" of the bundle "%2" names option %3, selection %4 at price %5; ids must be above 0 and the price not below 0. |
+| `price_type_invalid` | The bundle "%1" states the price type "%2"; send "dynamic" or "fixed". |
+| `shipment_type_invalid` | The bundle "%1" states the shipment type "%2"; send "together" or "separately". |
+| `selection_not_chosen` | The line "%1" names selection %2 under option %3, which the bundle "%4" does not choose. |
+| `selection_named_twice` | Two lines of the bundle "%1" name selection %2. |
+| `chosen_selection_not_sold` | The bundle "%1" chooses selection %2, and no line of it sells it. |
+| `qty_differs_from_option_qty` | The line "%1" sells %2 per bundle, and the bundle "%3" states %4. |
+| `bundle_qty_not_positive` | The bundle "%1" is ordered in quantity %2. |
+| `line_qty_not_positive` | The line "%1" of the bundle "%2" is ordered in quantity %3. |
+| `qty_per_bundle_too_precise` | The line "%1" sells %2 for %3 bundles of "%4", which is not a quantity per bundle of at most %5 decimals. |
+| `qty_per_bundle_not_whole` | The line "%1" sells %2 per bundle of "%3". Send a whole number per bundle, or set is_qty_decimal on the line. |
+| `catalog_bundle_not_found` | The line "%1" names no bundle the catalog holds. Describe the bundle to place it without the catalog. |
+| `catalog_selection_not_found` | The bundle "%1" names the selection %2, which the catalog does not hold for it. |
+| `catalog_selection_under_other_option` | The bundle "%1" names the selection "%2" under an option it does not belong to. |
+| `catalog_selection_not_sold` | The bundle "%1" names the selection "%2", and no line of it sells that product in that quantity. |
+| `line_not_a_catalog_selection` | The line "%1" is not one of the selections the bundle "%2" names. |
+| `price_type_differs_from_catalog` | The bundle "%1" states the price type "%2", and the catalog has "%3" for it. Send the whole description to link it as sold, or leave the types out. |
+| `shipment_type_differs_from_catalog` | The bundle "%1" states the shipment type "%2", and the catalog has "%3" for it. Send the whole description to link it as sold, or leave the types out. |
+
+Version 0.1.0 sends the same sentences, with `parameters` as a plain list of the values and no `outcome` or `reason_code`.
+
 ## What the module leaves alone
 
 It only links a component that names a bundle on the same order and isn't stored yet. Everything else is saved as posted:
@@ -170,10 +211,12 @@ Magento refuses extension attributes that no module declares. So before you send
 
 ```http
 GET /rest/V1/order-api/bundles
-{"version": "0.1.0", "attributes": ["bundle_price_type", "bundle_shipment_type", "bundle_option_id", "bundle_option_title", "bundle_selection_id", "bundle_selection_price"]}
+{"version": "0.1.1", "attributes": ["bundle_price_type", "bundle_shipment_type", "bundle_option_id", "bundle_option_title", "bundle_selection_id", "bundle_selection_price"], "companion_ok": true}
 ```
 
 - `version` is the package version Composer installed: `dev-main` for a branch install, `unknown` outside Composer.
+- `attributes` are the description attributes the store accepts.
+- `companion_ok` (from 0.1.1) says whether the store's stock registration can handle a linked bundle. It concerns `hyva-themes/magento2-inventory-order-reservation-msi` (module `Hyva_InventoryOrderReservationMsi`), the part of the [stock](#stock) package that works with Magento Inventory. Before 0.1.2 it reads the invoiced, canceled and refunded quantities of a bundle's components wrong, and can reserve the wrong stock for them. `companion_ok` is `true` when that module isn't enabled, or is at 0.1.2 or higher. It is `false` when it's older, or when its version can't be read (a branch install of a release before 0.1.2). It is always there, `true` or `false`. A 0.1.0 store doesn't send it.
 - The route needs the ACL resource `Hyva_OrderApiBundles::capabilities`. Grant it to the integration or role your client uses.
 
 ## For module developers: where it runs
