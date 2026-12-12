@@ -18,6 +18,7 @@ class CapabilitiesService implements CapabilitiesInterface
     public function __construct(
         private readonly CapabilitiesFactory $capabilitiesFactory,
         private readonly PackageVersion $packageVersion,
+        private readonly InventoryCompanion $inventoryCompanion,
     ) {
     }
 
@@ -26,6 +27,7 @@ class CapabilitiesService implements CapabilitiesInterface
         return $this->capabilitiesFactory->create([
             'version' => $this->packageVersion->get(),
             'attributes' => array_map(static fn (DescriptionAttribute $attribute): string => $attribute->value, DescriptionAttribute::cases()),
+            'companionOk' => $this->inventoryCompanion->isRecentEnough(),
         ]);
     }
 }

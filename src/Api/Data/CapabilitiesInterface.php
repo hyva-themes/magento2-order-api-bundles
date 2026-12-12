@@ -22,4 +22,10 @@ interface CapabilitiesInterface
      * @return string[]
      */
     public function getAttributes(): array;
+
+    /**
+     * False when the Inventory companion of the stock registration package is installed and older than 0.1.2, or its version cannot be read; true otherwise.
+     * @return bool
+     */
+    public function getCompanionOk(): bool;
 }

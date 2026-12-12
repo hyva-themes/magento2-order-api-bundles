@@ -17,6 +17,6 @@ class CapabilitiesFactory
 {
     public function create(array $data = []): Capabilities
     {
-        return new Capabilities($data['version'] ?? '', $data['attributes'] ?? []);
+        return new Capabilities($data['version'] ?? '', $data['attributes'] ?? [], $data['companionOk'] ?? true);
     }
 }

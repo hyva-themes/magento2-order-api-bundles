@@ -19,6 +19,7 @@ class Capabilities implements CapabilitiesInterface
     public function __construct(
         private readonly string $version,
         private readonly array $attributes,
+        private readonly bool $companionOk,
     ) {
     }
 
@@ -30,5 +31,10 @@ class Capabilities implements CapabilitiesInterface
     public function getAttributes(): array
     {
         return $this->attributes;
+    }
+
+    public function getCompanionOk(): bool
+    {
+        return $this->companionOk;
     }
 }
