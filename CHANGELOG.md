@@ -4,7 +4,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## 0.1.1 (2026-12-12)
+## 0.1.1 (2026-12-14)
 
 ### Added
 * Every refusal of a posted bundle before the order is saved says which check refused it. The web API's error body keeps its HTTP 400 and its `message`, and its `parameters` now carry `outcome: "bundle_description_refused"` and a `reason_code` per check, with the values under the number of the placeholder each fills, as strings. The README lists every code with its message.
