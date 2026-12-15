@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace Hyva\OrderApiBundles\Model;
 
-use Magento\Framework\Exception\LocalizedException;
+use Hyva\OrderApiBundles\Exception\BundleRefusedException;
 use Magento\Sales\Model\Order\Item;
 
 /**
@@ -36,7 +36,7 @@ class ChosenSelectionsReader
             }
         }
         if ($selectionsByOption === []) {
-            throw new LocalizedException(__('The bundle "%1" names no selections.', $bundle->getSku()));
+            throw new BundleRefusedException(RefusalReason::NoSelections, __('The bundle "%1" names no selections.', $bundle->getSku()));
         }
         return new ChosenSelections($selectionsByOption, $statedQtyByOption);
     }

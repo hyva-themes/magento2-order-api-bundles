@@ -22,8 +22,11 @@ use Hyva\OrderApiBundles\Model\ChosenSelectionsReader;
 use Hyva\OrderApiBundles\Model\DescribedComponents;
 use Hyva\OrderApiBundles\Model\LinkedComponent;
 use Hyva\OrderApiBundles\Model\Quantities;
+use Hyva\OrderApiBundles\Model\VirtualRows;
 use Hyva\OrderApiBundles\Plugin\LinkBundleRowsPlugin;
 use Hyva\OrderApiBundles\Test\Unit\Fixture\Rows;
+use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Catalog\Model\Product;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Serialize\Serializer\Json;
@@ -416,6 +419,7 @@ class BundleRowLinkerTest extends TestCase
             new DescribedComponents(new Quantities()),
             $catalog,
             new CheckoutOptions(new Json()),
+            new VirtualRows($this->products([40 => true, 43 => true, 62 => true])),
         );
 
         (new LinkBundleRowsPlugin($linker))->beforeSave(
@@ -426,6 +430,7 @@ class BundleRowLinkerTest extends TestCase
         self::assertSame($stored, array_map(static fn (Item $row) => $row->getProductOptions(), $rows), 'nothing is written');
         foreach ($components as $component) {
             self::assertSame($bundle, $component->getParentItem(), $component->getSku() . ' still points at the bundle row');
+            self::assertNull($component->getIsVirtual(), $component->getSku() . ' keeps its virtual flag');
         }
     }
 
@@ -699,6 +704,130 @@ class BundleRowLinkerTest extends TestCase
         ];
     }
 
+    // ---- the rows' virtual flag
+
+    #[Test]
+    public function aVirtualPartIsStoredVirtualWhateverTheClientPosted(): void
+    {
+        // the warranty (product 62) is virtual; the client posted every row as shippable
+        [$bundle, $lamp, $table, $warranty] = $this->describedTrio('dynamic', 'together');
+        foreach ([$bundle, $lamp, $table, $warranty] as $row) {
+            $row->setData('is_virtual', 0);
+        }
+
+        $this->linker($this->catalogNeverAsked(), [40 => false, 43 => false, 62 => true])
+            ->link($this->order([$bundle, $lamp, $table, $warranty]));
+
+        self::assertSame(1, $warranty->getIsVirtual(), 'the virtual part never ships');
+        self::assertSame(0, $lamp->getIsVirtual());
+        self::assertSame(0, $table->getIsVirtual());
+        self::assertSame(0, $bundle->getIsVirtual(), 'a bundle with a part that ships is not virtual');
+    }
+
+    #[Test]
+    public function aShippablePartPostedAsVirtualIsStoredShippable(): void
+    {
+        [$bundle, $lamp, $table, $sconce] = $this->describedTrio('fixed', 'separately', componentPrice: 0.0);
+        foreach ([$bundle, $lamp, $table, $sconce] as $row) {
+            $row->setData('is_virtual', 1);
+        }
+
+        $this->linker($this->catalogNeverAsked(), [40 => false, 43 => false, 62 => false])
+            ->link($this->order([$bundle, $lamp, $table, $sconce]));
+
+        foreach ([$bundle, $lamp, $table, $sconce] as $row) {
+            self::assertSame(0, $row->getIsVirtual(), $row->getSku());
+        }
+    }
+
+    #[Test]
+    public function aBundleOfVirtualPartsIsVirtualItself(): void
+    {
+        [$bundle, $lamp, $table, $sconce] = $this->describedTrio('dynamic', 'together');
+
+        $this->linker($this->catalogNeverAsked(), [40 => true, 43 => true, 62 => true])
+            ->link($this->order([$bundle, $lamp, $table, $sconce]));
+
+        foreach ([$bundle, $lamp, $table, $sconce] as $row) {
+            self::assertSame(1, $row->getIsVirtual(), $row->getSku());
+        }
+    }
+
+    #[Test]
+    public function anUndescribedBundleTakesItsVirtualFlagsFromTheCatalogToo(): void
+    {
+        $bundle = Rows::bundle('trio', 170, 2, self::CHOSEN);
+        $warranty = Rows::component('warranty', 62, 2, 20, 'trio');
+        $warranty->setData('is_virtual', 0);
+
+        $this->linker($this->catalogOfADynamicBundleShippedTogether(), [62 => true])->link($this->order([$bundle, $warranty]));
+
+        self::assertSame(1, $warranty->getIsVirtual());
+        self::assertSame(1, $bundle->getIsVirtual());
+    }
+
+    #[Test]
+    public function aPartTheCatalogNoLongerHoldsKeepsWhatWasPosted(): void
+    {
+        [$bundle, $lamp, $table, $sconce] = $this->describedTrio('dynamic', 'together');
+        $bundle->setData('is_virtual', 0);
+        $lamp->setData('is_virtual', 1);
+        $table->setData('is_virtual', 0);
+
+        // the lamp (40) is gone; the table and the sconce are virtual
+        $this->linker($this->catalogNeverAsked(), [43 => true, 62 => true])->link($this->order([$bundle, $lamp, $table, $sconce]));
+
+        self::assertSame(1, $lamp->getIsVirtual(), 'kept as posted');
+        self::assertSame(1, $table->getIsVirtual());
+        self::assertSame(0, $bundle->getIsVirtual(), 'not known to be virtual, so kept as posted');
+    }
+
+    #[Test]
+    public function aBundleWithAPartGoneIsStillShippableWhenAnotherPartShips(): void
+    {
+        [$bundle, $lamp, $table, $sconce] = $this->describedTrio('dynamic', 'together');
+        $bundle->setData('is_virtual', 1);
+
+        $this->linker($this->catalogNeverAsked(), [43 => false, 62 => true])->link($this->order([$bundle, $lamp, $table, $sconce]));
+
+        self::assertSame(0, $bundle->getIsVirtual());
+        self::assertNull($lamp->getIsVirtual(), 'the part the catalog no longer holds is left as posted');
+    }
+
+    #[Test]
+    public function anOrderPostedBackKeepsTheVirtualFlagsItWasStoredWith(): void
+    {
+        $rows = $this->readBack();
+        foreach ($rows as $row) {
+            $row->setData('is_virtual', 0);
+        }
+
+        $this->linker($this->catalogNeverAsked(), [40 => true, 43 => true, 62 => true])->link($this->order($rows, 77));
+
+        foreach ($rows as $row) {
+            self::assertSame(0, $row->getIsVirtual(), $row->getSku());
+        }
+    }
+
+    #[Test]
+    public function aRefusedBundleLeavesTheVirtualFlagsAsPosted(): void
+    {
+        [$first, $lampA, $tableA, $sconceA] = $this->describedTrio('dynamic', 'together');
+        $second = Rows::bundle('trio', 170, 2, [[9, [9], 1]], Rows::bundleDescription());
+        $stray = Rows::component('sconce', 62, 2, 20, 'trio', Rows::componentDescription(11, 11, 20));
+        $sconceA->setData('is_virtual', 0);
+
+        try {
+            $this->linker($this->catalogNeverAsked(), [40 => true, 43 => true, 62 => true])
+                ->link($this->order([$first, $lampA, $tableA, $sconceA, $second, $stray]));
+            self::fail('the order was not refused');
+        } catch (LocalizedException) {
+        }
+
+        self::assertSame(0, $sconceA->getIsVirtual());
+        self::assertNull($first->getIsVirtual());
+    }
+
     // A stored web order as GET /V1/orders/:id returns it and the webapi deserializes it when it is posted
     // back: every row carries its item id, each component its parent_item_id and a separate parent_item
     // object with the bundle row's id, the bundle row its chosen selections and the two types the read
@@ -719,7 +848,11 @@ class BundleRowLinkerTest extends TestCase
         return $rows;
     }
 
-    private function linker(CatalogComponents $catalog): BundleRowLinker
+    /**
+     * @param array<int, bool> $virtualByProductId the catalog's products by id, and whether each is virtual;
+     *     any other product id is one the catalog does not hold
+     */
+    private function linker(CatalogComponents $catalog, array $virtualByProductId = []): BundleRowLinker
     {
         return new BundleRowLinker(
             new ChosenSelectionsReader(),
@@ -727,7 +860,25 @@ class BundleRowLinkerTest extends TestCase
             new DescribedComponents(new Quantities()),
             $catalog,
             new CheckoutOptions(new Json()),
+            new VirtualRows($this->products($virtualByProductId)),
         );
+    }
+
+    /**
+     * @param array<int, bool> $virtualByProductId
+     */
+    private function products(array $virtualByProductId): ProductRepositoryInterface
+    {
+        $repository = $this->createMock(ProductRepositoryInterface::class);
+        $repository->method('getById')->willReturnCallback(function (int $productId) use ($virtualByProductId): Product {
+            if (!array_key_exists($productId, $virtualByProductId)) {
+                throw new NoSuchEntityException();
+            }
+            $product = $this->createMock(Product::class);
+            $product->method('isVirtual')->willReturn($virtualByProductId[$productId]);
+            return $product;
+        });
+        return $repository;
     }
 
     private function catalogOfADynamicBundleShippedTogether(): CatalogComponents

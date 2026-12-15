@@ -9,8 +9,8 @@ declare(strict_types=1);
 
 namespace Hyva\OrderApiBundles\Plugin;
 
+use Hyva\OrderApiBundles\Exception\BundleRefusedException;
 use Hyva\OrderApiBundles\Model\BundleRowLinker;
-use Magento\Framework\Exception\LocalizedException;
 use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Sales\Api\OrderRepositoryInterface;
 
@@ -26,7 +26,7 @@ class LinkBundleRowsPlugin
 
     /**
      * @return array{0: OrderInterface}
-     * @throws LocalizedException when a bundle on the order cannot be linked as posted
+     * @throws BundleRefusedException when a bundle on the order cannot be linked as posted
      */
     public function beforeSave(OrderRepositoryInterface $subject, OrderInterface $order): array
     {

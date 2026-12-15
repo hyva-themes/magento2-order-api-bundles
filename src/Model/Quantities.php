@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace Hyva\OrderApiBundles\Model;
 
-use Magento\Framework\Exception\LocalizedException;
+use Hyva\OrderApiBundles\Exception\BundleRefusedException;
 use Magento\Sales\Model\Order\Item;
 
 /**
@@ -28,17 +28,17 @@ class Quantities
     private const STORED_DECIMALS = 4;
 
     /**
-     * @throws LocalizedException when either row orders nothing, or the quantity per bundle cannot be stored
+     * @throws BundleRefusedException when either row orders nothing, or the quantity per bundle cannot be stored
      */
     public function perBundle(Item $bundle, Item $component): float
     {
         $bundles = (float) $bundle->getQtyOrdered();
         if ($bundles <= 0) {
-            throw new LocalizedException(__('The bundle "%1" is ordered in quantity %2.', $bundle->getSku(), $bundles));
+            throw new BundleRefusedException(RefusalReason::BundleQtyNotPositive, __('The bundle "%1" is ordered in quantity %2.', $bundle->getSku(), $bundles));
         }
         $ordered = (float) $component->getQtyOrdered();
         if ($ordered <= 0) {
-            throw new LocalizedException(__(
+            throw new BundleRefusedException(RefusalReason::LineQtyNotPositive, __(
                 'The line "%1" of the bundle "%2" is ordered in quantity %3.',
                 $component->getSku(),
                 $bundle->getSku(),
@@ -47,7 +47,7 @@ class Quantities
         }
         $perBundle = round($ordered / $bundles, self::STORED_DECIMALS);
         if (round($perBundle * $bundles, self::STORED_DECIMALS) !== round($ordered, self::STORED_DECIMALS)) {
-            throw new LocalizedException(__(
+            throw new BundleRefusedException(RefusalReason::QtyPerBundleTooPrecise, __(
                 'The line "%1" sells %2 for %3 bundles of "%4", which is not a quantity per bundle of at most %5 decimals.',
                 $component->getSku(),
                 $ordered,
@@ -57,7 +57,7 @@ class Quantities
             ));
         }
         if (!$component->getIsQtyDecimal() && floor($perBundle) !== $perBundle) {
-            throw new LocalizedException(__(
+            throw new BundleRefusedException(RefusalReason::QtyPerBundleNotWhole, __(
                 'The line "%1" sells %2 per bundle of "%3". Send a whole number per bundle, or set is_qty_decimal on the line.',
                 $component->getSku(),
                 $perBundle,

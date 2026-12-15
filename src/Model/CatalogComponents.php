@@ -9,12 +9,12 @@ declare(strict_types=1);
 
 namespace Hyva\OrderApiBundles\Model;
 
+use Hyva\OrderApiBundles\Exception\BundleRefusedException;
 use Magento\Bundle\Model\Product\Price;
 use Magento\Bundle\Model\Product\Type as BundleType;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Product\Type\AbstractType;
-use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Sales\Model\Order\Item;
 
@@ -34,7 +34,7 @@ class CatalogComponents
 
     /**
      * @param Item[] $components
-     * @throws LocalizedException when the catalog's bundle cannot place a component or a chosen selection
+     * @throws BundleRefusedException when the catalog's bundle cannot place a component or a chosen selection
      */
     public function place(Item $bundle, array $components, ChosenSelections $chosen, float $baseToOrderRate): CatalogMatch
     {
@@ -51,7 +51,7 @@ class CatalogComponents
         foreach ($selections as $selection) {
             $optionId = (int) $selection->getOptionId();
             if (!$chosen->holds($optionId, (int) $selection->getSelectionId())) {
-                throw new LocalizedException(__(
+                throw new BundleRefusedException(RefusalReason::CatalogSelectionUnderOtherOption, __(
                     'The bundle "%1" names the selection "%2" under an option it does not belong to.',
                     $bundle->getSku(),
                     $selection->getSku(),
@@ -64,7 +64,7 @@ class CatalogComponents
                 $chosen->statedQtyPerBundle($optionId),
             );
             if ($component === null) {
-                throw new LocalizedException(__(
+                throw new BundleRefusedException(RefusalReason::CatalogSelectionNotSold, __(
                     'The bundle "%1" names the selection "%2", and no line of it sells that product in that quantity.',
                     $bundle->getSku(),
                     $selection->getSku(),
@@ -89,7 +89,7 @@ class CatalogComponents
             );
         }
         if ($unmatched !== []) {
-            throw new LocalizedException(__(
+            throw new BundleRefusedException(RefusalReason::LineNotACatalogSelection, __(
                 'The line "%1" is not one of the selections the bundle "%2" names.',
                 reset($unmatched)->getSku(),
                 $bundle->getSku(),
@@ -105,7 +105,7 @@ class CatalogComponents
     }
 
     /**
-     * @throws LocalizedException when the catalog holds no bundle under the row's product id
+     * @throws BundleRefusedException when the catalog holds no bundle under the row's product id
      */
     private function bundleProduct(Item $bundle): Product
     {
@@ -115,7 +115,7 @@ class CatalogComponents
             $product = null;
         }
         if (!$product instanceof Product || !$product->getTypeInstance() instanceof BundleType) {
-            throw new LocalizedException(__(
+            throw new BundleRefusedException(RefusalReason::CatalogBundleNotFound, __(
                 'The line "%1" names no bundle the catalog holds. Describe the bundle to place it without the catalog.',
                 $bundle->getSku(),
             ));
@@ -126,14 +126,14 @@ class CatalogComponents
     /**
      * @param int[] $selectionIds the selections the bundle row names
      * @param Product[] $selections the ones the catalog holds for this bundle
-     * @throws LocalizedException
+     * @throws BundleRefusedException
      */
     private function refuseUnknownSelections(Item $bundle, array $selectionIds, array $selections): void
     {
         $known = array_map(static fn (Product $selection): int => (int) $selection->getSelectionId(), $selections);
         $unknown = array_diff($selectionIds, $known);
         if ($unknown !== []) {
-            throw new LocalizedException(__(
+            throw new BundleRefusedException(RefusalReason::CatalogSelectionNotFound, __(
                 'The bundle "%1" names the selection %2, which the catalog does not hold for it.',
                 $bundle->getSku(),
                 implode(', ', $unknown),

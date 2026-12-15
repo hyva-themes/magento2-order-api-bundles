@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace Hyva\OrderApiBundles\Model;
 
-use Magento\Framework\Exception\LocalizedException;
+use Hyva\OrderApiBundles\Exception\BundleRefusedException;
 use Magento\Sales\Model\Order\Item;
 
 /**
@@ -22,7 +22,7 @@ class BundleDescriptionReader
     /**
      * @param Item[] $components the rows that name this bundle
      * @return BundleDescription|null null when no component of the bundle carries any part of a description
-     * @throws LocalizedException when the description is incomplete or holds a value that cannot be one
+     * @throws BundleRefusedException when the description is incomplete or holds a value that cannot be one
      */
     public function read(Item $bundle, array $components): ?BundleDescription
     {
@@ -40,7 +40,7 @@ class BundleDescriptionReader
         }
         $missing = $this->missing($bundle, $bundleValues, $components, $componentValues);
         if ($missing !== []) {
-            throw new LocalizedException(__(
+            throw new BundleRefusedException(RefusalReason::DescriptionIncomplete, __(
                 'The bundle "%1" is described in part. Send the whole description or none of it. Missing: %2.',
                 $bundle->getSku(),
                 implode('; ', $missing),
@@ -63,13 +63,13 @@ class BundleDescriptionReader
      * Holds an undescribed bundle's row to the types the catalog gives the bundle: a type the row states
      * decides which rows carry the money or ship, so one the catalog disagrees with is refused, not replaced.
      *
-     * @throws LocalizedException when the row states a value that is no type, or a type other than the catalog's
+     * @throws BundleRefusedException when the row states a value that is no type, or a type other than the catalog's
      */
     public function refuseOtherTypes(Item $bundle, BundlePriceType $catalogPriceType, BundleShipmentType $catalogShipmentType): void
     {
         [$priceType, $shipmentType] = $this->statedTypes($bundle, $this->values($bundle, $this->attributes(onBundleRow: true)));
         if ($priceType !== null && $priceType !== $catalogPriceType) {
-            throw new LocalizedException(__(
+            throw new BundleRefusedException(RefusalReason::PriceTypeDiffersFromCatalog, __(
                 'The bundle "%1" states the price type "%2", and the catalog has "%3" for it. Send the whole description to link it as sold, or leave the types out.',
                 $bundle->getSku(),
                 $priceType->value,
@@ -77,7 +77,7 @@ class BundleDescriptionReader
             ));
         }
         if ($shipmentType !== null && $shipmentType !== $catalogShipmentType) {
-            throw new LocalizedException(__(
+            throw new BundleRefusedException(RefusalReason::ShipmentTypeDiffersFromCatalog, __(
                 'The bundle "%1" states the shipment type "%2", and the catalog has "%3" for it. Send the whole description to link it as sold, or leave the types out.',
                 $bundle->getSku(),
                 $shipmentType->value,
@@ -88,7 +88,7 @@ class BundleDescriptionReader
 
     /**
      * @param array<string, mixed> $bundleValues the bundle row's values by attribute code
-     * @throws LocalizedException when the row states a value that is no type
+     * @throws BundleRefusedException when the row states a value that is no type
      */
     private function refuseValuesThatAreNoType(Item $bundle, array $bundleValues): void
     {
@@ -98,7 +98,7 @@ class BundleDescriptionReader
     /**
      * @param array<string, mixed> $bundleValues the bundle row's values by attribute code
      * @return array{0: BundlePriceType|null, 1: BundleShipmentType|null} null where the row states none
-     * @throws LocalizedException when the row states a value that is no type
+     * @throws BundleRefusedException when the row states a value that is no type
      */
     private function statedTypes(Item $bundle, array $bundleValues): array
     {
@@ -178,7 +178,7 @@ class BundleDescriptionReader
 
     /**
      * @param array<string, mixed> $values the component's description, every attribute stated
-     * @throws LocalizedException
+     * @throws BundleRefusedException
      */
     private function component(Item $bundle, Item $component, array $values): ComponentDescription
     {
@@ -186,7 +186,7 @@ class BundleDescriptionReader
         $selectionId = (int) $values[DescriptionAttribute::SelectionId->value];
         $selectionPrice = (float) $values[DescriptionAttribute::SelectionPrice->value];
         if ($optionId <= 0 || $selectionId <= 0 || $selectionPrice < 0) {
-            throw new LocalizedException(__(
+            throw new BundleRefusedException(RefusalReason::DescriptionValueInvalid, __(
                 'The line "%1" of the bundle "%2" names option %3, selection %4 at price %5; ids must be above 0 and the price not below 0.',
                 $component->getSku(),
                 $bundle->getSku(),
@@ -204,11 +204,11 @@ class BundleDescriptionReader
     }
 
     /**
-     * @throws LocalizedException
+     * @throws BundleRefusedException
      */
     private function priceType(Item $bundle, string $value): BundlePriceType
     {
-        return BundlePriceType::tryFrom($value) ?? throw new LocalizedException(__(
+        return BundlePriceType::tryFrom($value) ?? throw new BundleRefusedException(RefusalReason::PriceTypeInvalid, __(
             'The bundle "%1" states the price type "%2"; send "dynamic" or "fixed".',
             $bundle->getSku(),
             $value,
@@ -216,11 +216,11 @@ class BundleDescriptionReader
     }
 
     /**
-     * @throws LocalizedException
+     * @throws BundleRefusedException
      */
     private function shipmentType(Item $bundle, string $value): BundleShipmentType
     {
-        return BundleShipmentType::tryFrom($value) ?? throw new LocalizedException(__(
+        return BundleShipmentType::tryFrom($value) ?? throw new BundleRefusedException(RefusalReason::ShipmentTypeInvalid, __(
             'The bundle "%1" states the shipment type "%2"; send "together" or "separately".',
             $bundle->getSku(),
             $value,
