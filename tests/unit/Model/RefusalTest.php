@@ -21,6 +21,7 @@ use Hyva\OrderApiBundles\Model\ChosenSelectionsReader;
 use Hyva\OrderApiBundles\Model\DescribedComponents;
 use Hyva\OrderApiBundles\Model\Quantities;
 use Hyva\OrderApiBundles\Model\RefusalReason;
+use Hyva\OrderApiBundles\Model\StoredRows;
 use Hyva\OrderApiBundles\Model\VirtualRows;
 use Hyva\OrderApiBundles\Test\Unit\Fixture\LightingTrioCatalog;
 use Hyva\OrderApiBundles\Test\Unit\Fixture\Rows;
@@ -278,6 +279,7 @@ class RefusalTest extends TestCase
             $this->createMock(CatalogComponents::class),
             new CheckoutOptions(new Json()),
             new VirtualRows($this->createMock(ProductRepositoryInterface::class)),
+            $this->createMock(StoredRows::class),
         );
     }
 

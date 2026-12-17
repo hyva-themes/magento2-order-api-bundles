@@ -52,9 +52,11 @@ class StoredItemOptions
     }
 
     /**
+     * Decodes a row's `product_options` column; anything that is not a non-empty array gives an empty one.
+     *
      * @return array<string, mixed>
      */
-    private function decode(mixed $stored): array
+    public function decode(mixed $stored): array
     {
         if (!is_string($stored) || $stored === '') {
             return [];

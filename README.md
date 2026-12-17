@@ -143,7 +143,7 @@ If you post what you read as a *new* order, without item ids, the bundle row car
 
 The module refuses an order with HTTP 400, and nothing is saved, when:
 
-1. **A component names a bundle that isn't there.** No bundle row with that sku comes before it, or the nearest one is already stored.
+1. **A component names a bundle that isn't there, or a stored one.** No bundle row with that sku comes before it, or the nearest one is already stored. Or a new row names a stored bundle row by item id, in `parent_item.item_id` or in `parent_item_id`: a stored bundle row takes no new component, and one of another order is not on this order.
 2. **A bundle row chooses nothing.** A component names it, but its `bundle_options` hold no selections.
 3. **A bundle row names an option or a selection twice.** Its `bundle_options` send the same `option_id` in two entries, the same selection twice under one option, or one selection under two options.
 4. **The description is incomplete.** The message says what is missing on which row.
@@ -173,7 +173,9 @@ This is the REST answer. Over SOAP, Magento renumbers a fault's numbered paramet
 | `reason_code` | `message` |
 |---|---|
 | `bundle_not_on_order` | The line "%1" names the bundle "%2", which is not on the order before it. |
+| `bundle_not_on_order` | The line "%1" names the stored bundle row %2, which is not on this order. |
 | `bundle_row_stored` | The line "%1" names the bundle "%2" by sku, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row. |
+| `bundle_row_stored` | The line "%1" names the bundle row %2 by item id, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row. |
 | `no_selections` | The bundle "%1" names no selections. |
 | `option_chosen_twice` | The bundle "%1" sends option %2 twice in bundle_options. Send each option once. |
 | `selection_chosen_twice` | The bundle "%1" chooses selection %2 twice in bundle_options. Send each selection once, under its own option. |
@@ -204,7 +206,7 @@ Version 0.1.0 sends the same sentences, with `parameters` as a plain list of the
 It only links a component that names a bundle on the same order and isn't stored yet. Everything else is saved as posted:
 
 - **An order that is already stored**, whether loaded from the database or read over the API and posted back with its item ids. A posted `parent_item_id` doesn't count as proof, because Magento sets it from `parent_item` when it saves.
-- **A new component whose `parent_item` carries the item id of a stored row** on the same order. Magento stores it under that row, without the `bundle_selection_attributes` a linked component gets, and the bundle row's options don't change.
+- **A new row whose `parent_item` or `parent_item_id` names a stored row that isn't a bundle row**, such as a stored configurable row. Magento stores it under that row.
 - **A checkout order**, whose rows already point at each other.
 - **The child of a configurable product.**
 - **A bundle row that no component names.**

@@ -22,6 +22,7 @@ use Hyva\OrderApiBundles\Model\ChosenSelectionsReader;
 use Hyva\OrderApiBundles\Model\DescribedComponents;
 use Hyva\OrderApiBundles\Model\LinkedComponent;
 use Hyva\OrderApiBundles\Model\Quantities;
+use Hyva\OrderApiBundles\Model\StoredRows;
 use Hyva\OrderApiBundles\Model\VirtualRows;
 use Hyva\OrderApiBundles\Plugin\LinkBundleRowsPlugin;
 use Hyva\OrderApiBundles\Test\Unit\Fixture\Rows;
@@ -420,6 +421,7 @@ class BundleRowLinkerTest extends TestCase
             $catalog,
             new CheckoutOptions(new Json()),
             new VirtualRows($this->products([40 => true, 43 => true, 62 => true])),
+            $this->storedRows([]),
         );
 
         (new LinkBundleRowsPlugin($linker))->beforeSave(
@@ -443,17 +445,11 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    #[DataProvider('storedMarks')]
-    public function aComponentIsLeftAloneByAnyOneMarkOfAStoredRow(bool $onTheCopy): void
+    public function aStoredComponentIsLeftAlone(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
-        if ($onTheCopy) {
-            $bundle->setData('item_id', 500);
-            $lamp->getParentItem()->setData('item_id', 500);
-        } else {
-            $lamp->setData('item_id', 501);
-        }
+        $lamp->setData('item_id', 501);
 
         $this->linker($this->catalogNeverAsked())->link($this->order([$bundle, $lamp]));
 
@@ -461,12 +457,63 @@ class BundleRowLinkerTest extends TestCase
         self::assertNull($lamp->getProductOptions());
     }
 
-    public static function storedMarks(): array
+    #[Test]
+    #[DataProvider('waysToNameAStoredBundleRowByItemId')]
+    public function aNewRowNamingAStoredBundleRowOfTheOrderByItemIdIsRefused(bool $postedWithTheOrder, bool $byParentItemId): void
+    {
+        $rows = $postedWithTheOrder ? $this->readBack() : [];
+        $extra = Rows::component('lamp-spare', 44, 2, 30, 'trio');
+        if ($byParentItemId) {
+            $extra->setData('parent_item', null);
+            $extra->setData('parent_item_id', 500);
+        } else {
+            $extra->getParentItem()->setData('item_id', 500);
+            // without the order's rows, a copy that says it is a bundle is refused by its sku already
+            $extra->getParentItem()->setData('product_type', $postedWithTheOrder ? 'bundle' : null);
+        }
+
+        self::assertSame(
+            'The line "lamp-spare" names the bundle row 500 by item id, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row.',
+            $this->refusal([...$rows, $extra], 77, [500 => ['order_id' => 77, 'product_type' => 'bundle']]),
+        );
+        self::assertNull($extra->getProductOptions());
+    }
+
+    public static function waysToNameAStoredBundleRowByItemId(): array
     {
         return [
-            'the component has an item id' => [false],
-            'a new row naming a stored row by its item id is left to core as posted' => [true],
+            'parent_item.item_id, with the order posted back' => [true, false],
+            'parent_item.item_id, the new row alone' => [false, false],
+            'parent_item_id, with the order posted back' => [true, true],
+            'parent_item_id, the new row alone' => [false, true],
         ];
+    }
+
+    #[Test]
+    public function aNewRowNamingAStoredBundleRowOfAnotherOrderIsRefused(): void
+    {
+        $extra = Rows::component('lamp-spare', 44, 2, 30, 'trio', parentType: 'simple');
+        $extra->getParentItem()->setData('item_id', 900);
+
+        self::assertSame(
+            'The line "lamp-spare" names the stored bundle row 900, which is not on this order.',
+            $this->refusal([$extra], 77, [900 => ['order_id' => 12, 'product_type' => 'bundle']]),
+        );
+    }
+
+    #[Test]
+    public function aNewRowNamingAStoredRowThatIsNoBundleIsLeftToCore(): void
+    {
+        $child = Rows::component('shirt-red-m', 70, 1, 25, 'shirt', parentType: 'configurable');
+        $child->getParentItem()->setData('item_id', 600);
+        $simple = Rows::item(['sku' => 'mug', 'product_id' => 80, 'qty_ordered' => 1, 'parent_item_id' => 601]);
+
+        $this->linker($this->catalogNeverAsked(), storedRows: [
+            600 => ['order_id' => 77, 'product_type' => 'configurable'],
+        ])->link($this->order([$child, $simple], 77));
+
+        self::assertNull($child->getProductOptions());
+        self::assertNull($simple->getProductOptions());
     }
 
     #[Test]
@@ -851,8 +898,9 @@ class BundleRowLinkerTest extends TestCase
     /**
      * @param array<int, bool> $virtualByProductId the catalog's products by id, and whether each is virtual;
      *     any other product id is one the catalog does not hold
+     * @param array<int, array<string, mixed>> $storedRows the rows the database holds, by item id
      */
-    private function linker(CatalogComponents $catalog, array $virtualByProductId = []): BundleRowLinker
+    private function linker(CatalogComponents $catalog, array $virtualByProductId = [], array $storedRows = []): BundleRowLinker
     {
         return new BundleRowLinker(
             new ChosenSelectionsReader(),
@@ -861,7 +909,20 @@ class BundleRowLinkerTest extends TestCase
             $catalog,
             new CheckoutOptions(new Json()),
             new VirtualRows($this->products($virtualByProductId)),
+            $this->storedRows($storedRows),
         );
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $rows the rows the database holds, by item id
+     */
+    private function storedRows(array $rows): StoredRows
+    {
+        $storedRows = $this->createMock(StoredRows::class);
+        $storedRows->method('read')->willReturnCallback(
+            static fn (array $itemIds): array => array_intersect_key($rows, array_flip($itemIds)),
+        );
+        return $storedRows;
     }
 
     /**
@@ -915,11 +976,12 @@ class BundleRowLinkerTest extends TestCase
 
     /**
      * @param Item[] $items
+     * @param array<int, array<string, mixed>> $storedRows the rows the database holds, by item id
      */
-    private function refusal(array $items): string
+    private function refusal(array $items, ?int $entityId = null, array $storedRows = []): string
     {
         try {
-            $this->linker($this->catalogNeverAsked())->link($this->order($items));
+            $this->linker($this->catalogNeverAsked(), storedRows: $storedRows)->link($this->order($items, $entityId));
         } catch (LocalizedException $e) {
             return $e->getMessage();
         }

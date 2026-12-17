@@ -27,9 +27,9 @@ use Magento\Sales\Model\Order\Item;
  * An order loaded from the database, an order read over the API and posted
  * back with its item ids, a checkout order, and an order already linked by an
  * earlier attempt at the same save are left as they are. So are the child of
- * a configurable and a bundle row no component names. A new component that
- * names a stored bundle row by sku is refused; one whose copy carries that
- * row's item id is left as posted.
+ * a configurable and a bundle row no component names. A new row that names a
+ * stored bundle row is refused, whether by sku, by the item id its copy
+ * carries or by its `parent_item_id`.
  *
  * A bundle whose rows carry a description is linked from it alone; one that
  * carries none is linked against the catalog, and a type its bundle row
@@ -45,6 +45,7 @@ class BundleRowLinker
         private readonly CatalogComponents $catalogComponents,
         private readonly CheckoutOptions $checkoutOptions,
         private readonly VirtualRows $virtualRows,
+        private readonly StoredRows $storedRows,
     ) {
     }
 
@@ -54,10 +55,16 @@ class BundleRowLinker
     public function link(OrderInterface $order): void
     {
         $items = array_values(array_filter($order->getItems() ?? [], static fn ($item): bool => $item instanceof Item));
+        $onTheOrder = [];
+        foreach ($items as $item) {
+            $onTheOrder[spl_object_id($item)] = true;
+        }
+        $grouped = $this->componentsByBundle($items, $onTheOrder);
+        $this->refuseNewRowsUnderStoredBundles($order, $items, $onTheOrder, $grouped);
         $baseToOrderRate = $this->baseToOrderRate($order);
         // Every bundle is placed before any is written, so a refusal leaves the whole order as it arrived.
         $writes = [];
-        foreach ($this->componentsByBundle($items) as ['bundle' => $bundle, 'components' => $components]) {
+        foreach ($grouped as ['bundle' => $bundle, 'components' => $components]) {
             $writes[] = $this->place($bundle, $components, $baseToOrderRate);
         }
         foreach ($writes as $write) {
@@ -102,16 +109,15 @@ class BundleRowLinker
      * with the sku its `parent_item` carries.
      *
      * @param Item[] $items
+     * @param array<int, true> $onTheOrder the rows of the order, by `spl_object_id`
      * @return array<int, array{bundle: Item, components: Item[]}> by `spl_object_id` of the bundle row
      * @throws BundleRefusedException when a component names a bundle that is not on the order before it, or names
      *     a stored one by sku
      */
-    private function componentsByBundle(array $items): array
+    private function componentsByBundle(array $items, array $onTheOrder): array
     {
-        $onTheOrder = [];
         $storedIds = [];
         foreach ($items as $item) {
-            $onTheOrder[spl_object_id($item)] = true;
             if ((int) $item->getItemId() > 0) {
                 $storedIds[(int) $item->getItemId()] = true;
             }
@@ -160,11 +166,10 @@ class BundleRowLinker
 
     /**
      * A row with an item id is stored, and keeps the product options it was stored with, whatever the catalog
-     * says now. A row whose `parent_item` copy carries the item id of a row on this order is left as posted
-     * too: an order read over the API and posted back has both marks. A new row named that way goes to core as
-     * posted, which stores it under that row with no selection attributes. A posted `parent_item_id` proves
-     * nothing, since core overwrites it from the copy at save, and neither does a copy's item id that no row
-     * of this order has.
+     * says now. A row whose `parent_item` copy carries the item id of a row on this order is not linked
+     * either: an order read over the API and posted back has both marks, and a new row named that way is
+     * checked by refuseNewRowsUnderStoredBundles(). A posted `parent_item_id` proves nothing, since core
+     * overwrites it from the copy at save, and neither does a copy's item id that no row of this order has.
      *
      * @param array<int, true> $storedIds the item ids of the rows on this order
      */
@@ -172,6 +177,63 @@ class BundleRowLinker
     {
         return (int) $component->getItemId() > 0
             || isset($storedIds[(int) $namedParent->getItemId()]);
+    }
+
+    /**
+     * Refuses a new row that names a stored bundle row by item id, through its `parent_item` copy or, without
+     * one, its `parent_item_id`, and that is not linked to a new bundle row of this order. Core would store it
+     * under the stored row without the selection attributes a component has, and the bundle row's options
+     * would not name it. A new row under any other stored row is left to core.
+     *
+     * @param Item[] $items
+     * @param array<int, true> $onTheOrder the rows of the order, by `spl_object_id`
+     * @param array<int, array{bundle: Item, components: Item[]}> $grouped the components being linked
+     * @throws BundleRefusedException when a new row names a stored bundle row
+     */
+    private function refuseNewRowsUnderStoredBundles(OrderInterface $order, array $items, array $onTheOrder, array $grouped): void
+    {
+        $linking = [];
+        foreach ($grouped as ['components' => $components]) {
+            foreach ($components as $component) {
+                $linking[spl_object_id($component)] = true;
+            }
+        }
+        $namingStoredRows = [];
+        foreach ($items as $item) {
+            if ((int) $item->getItemId() > 0 || isset($linking[spl_object_id($item)])) {
+                continue;
+            }
+            $namedParent = $item->getParentItem();
+            if ($namedParent !== null && isset($onTheOrder[spl_object_id($namedParent)])) {
+                continue;
+            }
+            $parentId = $namedParent !== null ? (int) $namedParent->getItemId() : (int) $item->getParentItemId();
+            if ($parentId > 0) {
+                $namingStoredRows[] = [$item, $parentId];
+            }
+        }
+        if ($namingStoredRows === []) {
+            return;
+        }
+        $stored = $this->storedRows->read(array_column($namingStoredRows, 1));
+        foreach ($namingStoredRows as [$item, $parentId]) {
+            $row = $stored[$parentId] ?? null;
+            if ($row === null || $row['product_type'] !== ProductType::TYPE_BUNDLE) {
+                continue;
+            }
+            if ($row['order_id'] !== (int) $order->getEntityId()) {
+                throw new BundleRefusedException(RefusalReason::BundleNotOnOrder, __(
+                    'The line "%1" names the stored bundle row %2, which is not on this order.',
+                    $item->getSku(),
+                    (string) $parentId,
+                ));
+            }
+            throw new BundleRefusedException(RefusalReason::BundleRowStored, __(
+                'The line "%1" names the bundle row %2 by item id, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row.',
+                $item->getSku(),
+                (string) $parentId,
+            ));
+        }
     }
 
     /**
