@@ -20,10 +20,10 @@ use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DataObject;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Indexer\IndexerRegistry;
 use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\Webapi\ServiceInputProcessor;
-use Magento\InventoryIndexer\Indexer\SourceItem\Strategy\Sync as SourceItemSyncIndexer;
 use Magento\InventoryIndexer\Model\GetStockItemData\CacheStorage as StockItemDataCache;
 use Magento\Quote\Api\CartRepositoryInterface;
 use Magento\Quote\Model\QuoteFactory;
@@ -826,9 +826,9 @@ abstract class BundleStoreCase extends TestCase
      * Brings the stock indexes up to date for the bundle and its components, as the checkout reads them.
      *
      * The stock is written straight to its tables, which no indexer sees. The legacy stock index is rebuilt for
-     * the products whatever its mode. With Magento Inventory, the website's stock index is rebuilt for the
-     * components' skus right away, also where the store's indexers are on schedule or its strategy is to queue
-     * the work; that rebuild writes the bundle's row too.
+     * the products whatever its mode. With Magento Inventory, its stock index is rebuilt in full: a rebuild for
+     * single products removes the stock index rows of the products that link to them as related, up-sell or
+     * cross-sell, and the components of a catalog's bundle often link to each other that way.
      */
     protected function reindexStock(): void
     {
@@ -838,14 +838,7 @@ abstract class BundleStoreCase extends TestCase
         if (!$this->inventoryInstalled()) {
             return;
         }
-        $connection = $this->connection();
-        $sourceItemIds = $connection->fetchCol(
-            $connection->select()->from($this->table('inventory_source_item'), ['source_item_id'])
-                ->where('sku IN (?)', array_column($this->bundle['components'], 'sku'))
-        );
-        if ($sourceItemIds !== []) {
-            self::$objectManager->get(SourceItemSyncIndexer::class)->executeList(array_map('intval', $sourceItemIds));
-        }
+        self::$objectManager->get(IndexerRegistry::class)->get('inventory')->reindexAll();
         $this->forgetStockReads();
     }
 
