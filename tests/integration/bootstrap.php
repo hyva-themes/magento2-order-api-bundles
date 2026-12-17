@@ -11,6 +11,12 @@
 
 declare(strict_types=1);
 
+use Hyva\OrderApiBundles\Test\Integration\BundleStoreCase;
+use Magento\Framework\App\Bootstrap;
+use Magento\Framework\App\State;
+use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\ObjectManager\ConfigLoaderInterface;
+
 $root = getenv('MAGENTO_ROOT') ?: '/var/www/html';
 if (!is_file($root . '/app/bootstrap.php')) {
     fwrite(STDERR, "tests: set MAGENTO_ROOT to a Magento install\n");
@@ -20,13 +26,13 @@ if (!is_file($root . '/app/bootstrap.php')) {
 require $root . '/app/bootstrap.php';
 $loader = require $root . '/vendor/autoload.php';
 $loader->addPsr4('Hyva\\OrderApiBundles\\Test\\Integration\\', __DIR__ . '/');
-$objectManager = \Magento\Framework\App\Bootstrap::create($root, $_SERVER)->getObjectManager();
+$objectManager = Bootstrap::create($root, $_SERVER)->getObjectManager();
 try {
-    $objectManager->get(\Magento\Framework\App\State::class)->setAreaCode('webapi_rest');
-} catch (\Magento\Framework\Exception\LocalizedException) {
+    $objectManager->get(State::class)->setAreaCode('webapi_rest');
+} catch (LocalizedException) {
     // already set
 }
 $objectManager->configure(
-    $objectManager->get(\Magento\Framework\ObjectManager\ConfigLoaderInterface::class)->load('webapi_rest')
+    $objectManager->get(ConfigLoaderInterface::class)->load('webapi_rest')
 );
-\Hyva\OrderApiBundles\Test\Integration\BundleStoreCase::boot($objectManager);
+BundleStoreCase::boot($objectManager);

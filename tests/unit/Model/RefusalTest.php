@@ -13,17 +13,13 @@ use Closure;
 use Hyva\OrderApiBundles\Exception\BundleRefusedException;
 use Hyva\OrderApiBundles\Model\BundleDescriptionReader;
 use Hyva\OrderApiBundles\Model\BundlePriceType;
-use Hyva\OrderApiBundles\Model\BundleRowLinker;
 use Hyva\OrderApiBundles\Model\BundleShipmentType;
 use Hyva\OrderApiBundles\Model\CatalogComponents;
-use Hyva\OrderApiBundles\Model\CheckoutOptions;
 use Hyva\OrderApiBundles\Model\ChosenSelectionsReader;
 use Hyva\OrderApiBundles\Model\DescribedComponents;
 use Hyva\OrderApiBundles\Model\Quantities;
 use Hyva\OrderApiBundles\Model\RefusalReason;
-use Hyva\OrderApiBundles\Model\StoredRows;
-use Hyva\OrderApiBundles\Model\VirtualRows;
-use Hyva\OrderApiBundles\Test\Unit\Fixture\LightingTrioCatalog;
+use Hyva\OrderApiBundles\Test\Unit\Fixture\BundleOrderTestCase;
 use Hyva\OrderApiBundles\Test\Unit\Fixture\Rows;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Framework\App\State;
@@ -32,21 +28,17 @@ use Magento\Framework\Filesystem;
 use Magento\Framework\Json\Encoder;
 use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Framework\Webapi\ErrorProcessor;
-use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Sales\Model\Order\Item;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
-use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 /**
  * Every refusal before the save answers with its sentence as before, plus a code a client can read:
  * `outcome` and a `reason_code` per check in the web API error's parameters.
  */
-class RefusalTest extends TestCase
+class RefusalTest extends BundleOrderTestCase
 {
-    use LightingTrioCatalog;
-
     #[Test]
     #[DataProvider('everyRefusal')]
     public function eachCheckRefusesWithItsOwnCodeAndItsValuesByPlaceholder(string $reasonCode, Closure $refuse): void
@@ -128,7 +120,7 @@ class RefusalTest extends TestCase
             'a component for a stored bundle row' => ['bundle_row_stored', static fn (self $test) => $test->linker()->link(
                 $test->order([$storedTrio, Rows::component('lamp-spare', 44, 2, 30, 'trio')]),
             )],
-            'a stored bundle row with another choice' => ['choice_changed', static fn (self $test) => $test->linker([
+            'a stored bundle row with another choice' => ['choice_changed', static fn (self $test) => $test->linker(storedRows: [
                 500 => ['order_id' => 77, 'product_id' => 170, 'product_type' => 'bundle', 'parent_product_type' => '',
                     'chosen' => [9 => [10]], 'chosen_qty' => [9 => 1]],
             ])->link($test->order([$storedTrio], 77))],
@@ -276,39 +268,10 @@ class RefusalTest extends TestCase
         return $pairs;
     }
 
-    /**
-     * @param array<int, array<string, mixed>> $storedRows the rows the database holds, by item id
-     */
-    private function linker(array $storedRows = []): BundleRowLinker
-    {
-        $stored = $this->createMock(StoredRows::class);
-        $stored->method('read')->willReturn($storedRows);
-        return new BundleRowLinker(
-            new ChosenSelectionsReader(),
-            new BundleDescriptionReader(),
-            new DescribedComponents(new Quantities()),
-            $this->createMock(CatalogComponents::class),
-            new CheckoutOptions(new Json()),
-            new VirtualRows($this->createMock(ProductRepositoryInterface::class)),
-            $stored,
-        );
-    }
-
     private function catalogWithoutTheBundle(): CatalogComponents
     {
         $repository = $this->createMock(ProductRepositoryInterface::class);
         $repository->method('getById')->willThrowException(new NoSuchEntityException());
         return new CatalogComponents($repository, new Quantities(), $this->storefront());
-    }
-
-    /**
-     * @param Item[] $items
-     */
-    private function order(array $items, ?int $entityId = null): OrderInterface
-    {
-        $order = $this->createMock(OrderInterface::class);
-        $order->method('getItems')->willReturn($items);
-        $order->method('getEntityId')->willReturn($entityId);
-        return $order;
     }
 }

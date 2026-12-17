@@ -9,30 +9,43 @@ declare(strict_types=1);
 
 namespace Hyva\OrderApiBundles\Test\Unit\Fixture;
 
+use Hyva\OrderApiBundles\Model\BundleDescriptionReader;
+use Hyva\OrderApiBundles\Model\BundleRowLinker;
 use Hyva\OrderApiBundles\Model\CatalogComponents;
+use Hyva\OrderApiBundles\Model\CheckoutOptions;
+use Hyva\OrderApiBundles\Model\ChosenSelectionsReader;
+use Hyva\OrderApiBundles\Model\DescribedComponents;
 use Hyva\OrderApiBundles\Model\Quantities;
+use Hyva\OrderApiBundles\Model\StoredRows;
 use Hyva\OrderApiBundles\Model\StorefrontEnvironment;
+use Hyva\OrderApiBundles\Model\VirtualRows;
 use Magento\Bundle\Model\Product\Type as BundleType;
 use Magento\Bundle\Model\ResourceModel\Option\Collection as OptionCollection;
 use Magento\Bundle\Model\ResourceModel\Selection\Collection as SelectionCollection;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product;
 use Magento\Framework\DataObject;
+use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Framework\Serialize\Serializer\Json;
+use Magento\Sales\Api\Data\OrderInterface;
+use Magento\Sales\Model\Order\Item;
 use Magento\Store\Model\App\Emulation;
+use PHPUnit\Framework\TestCase;
 
 /**
- * The catalog behind the undescribed cases, for a TestCase to mock with.
+ * The linker and the catalog behind the undescribed cases, as the tests build them: the Lighting Trio in the
+ * catalog, products that are virtual or not, rows the database holds, and orders as the web API hands them over.
  */
-trait LightingTrioCatalog
+abstract class BundleOrderTestCase extends TestCase
 {
     /** @var string[] where the catalog was read, in order */
-    private array $catalogReads = [];
+    protected array $catalogReads = [];
 
     /**
      * The Lighting Trio as the catalog holds it: option 9 (Floor lamp, selection 9, product 40) and
      * option 11 (Wall light, selection 11, product 62).
      */
-    private function catalog(int $priceType = 0, int $shipmentType = 1, float $selectionPrice = 0.0): CatalogComponents
+    protected function catalog(int $priceType = 0, int $shipmentType = 1, float $selectionPrice = 0.0): CatalogComponents
     {
         $selections = [
             9 => $this->product(['entity_id' => 40, 'selection_id' => 9, 'option_id' => 9, 'sku' => 'lamp-arc-floor', 'name' => 'Arc Floor Lamp']),
@@ -73,7 +86,7 @@ trait LightingTrioCatalog
     /**
      * The store view environment, which records into catalogReads where it starts and stops.
      */
-    private function storefront(): StorefrontEnvironment
+    protected function storefront(): StorefrontEnvironment
     {
         $emulation = $this->createMock(Emulation::class);
         $emulation->method('startEnvironmentEmulation')->willReturnCallback(function (int $storeId): void {
@@ -89,7 +102,7 @@ trait LightingTrioCatalog
     /**
      * @param array<string, mixed> $data
      */
-    private function product(array $data, ?object $priceModel = null): Product
+    protected function product(array $data, ?object $priceModel = null): Product
     {
         // A product holding only data, built without the catalog's constructor
         return new class ($data, $priceModel) extends Product {
@@ -109,5 +122,70 @@ trait LightingTrioCatalog
                 return $this->_getData('sku');
             }
         };
+    }
+
+    /**
+     * The linker with the readers and writers it is built with in the store, and the catalog, the products and
+     * the stored rows given.
+     *
+     * @param CatalogComponents|null $catalog null: a catalog that answers nothing
+     * @param array<int, bool> $virtualByProductId the catalog's products by id, and whether each is virtual;
+     *     any other product id is one the catalog does not hold
+     * @param array<int, array<string, mixed>> $storedRows the rows the database holds, by item id
+     */
+    protected function linker(?CatalogComponents $catalog = null, array $virtualByProductId = [], array $storedRows = []): BundleRowLinker
+    {
+        return new BundleRowLinker(
+            new ChosenSelectionsReader(),
+            new BundleDescriptionReader(),
+            new DescribedComponents(new Quantities()),
+            $catalog ?? $this->createMock(CatalogComponents::class),
+            new CheckoutOptions(new Json()),
+            new VirtualRows($this->products($virtualByProductId)),
+            $this->storedRows($storedRows),
+        );
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $rows the rows the database holds, by item id
+     */
+    protected function storedRows(array $rows): StoredRows
+    {
+        $storedRows = $this->createMock(StoredRows::class);
+        $storedRows->method('read')->willReturnCallback(
+            static fn (array $itemIds): array => array_intersect_key($rows, array_flip($itemIds)),
+        );
+        return $storedRows;
+    }
+
+    /**
+     * @param array<int, bool> $virtualByProductId the products by id, and whether each is virtual; any other
+     *     product id is one the catalog does not hold
+     */
+    protected function products(array $virtualByProductId): ProductRepositoryInterface
+    {
+        $repository = $this->createMock(ProductRepositoryInterface::class);
+        $repository->method('getById')->willReturnCallback(function (int $productId) use ($virtualByProductId): Product {
+            if (!array_key_exists($productId, $virtualByProductId)) {
+                throw new NoSuchEntityException();
+            }
+            $product = $this->createMock(Product::class);
+            $product->method('isVirtual')->willReturn($virtualByProductId[$productId]);
+            return $product;
+        });
+        return $repository;
+    }
+
+    /**
+     * @param Item[] $items
+     */
+    protected function order(array $items, ?int $entityId = null, ?float $baseToOrderRate = null, ?int $storeId = null): OrderInterface
+    {
+        $order = $this->createMock(OrderInterface::class);
+        $order->method('getItems')->willReturn($items);
+        $order->method('getStoreId')->willReturn($storeId);
+        $order->method('getEntityId')->willReturn($entityId);
+        $order->method('getBaseToOrderRate')->willReturn($baseToOrderRate);
+        return $order;
     }
 }

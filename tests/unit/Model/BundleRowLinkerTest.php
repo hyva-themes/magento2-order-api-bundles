@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Hyva\OrderApiBundles\Test\Unit\Model;
 
+use Exception;
 use Hyva\OrderApiBundles\Model\BundleDescriptionReader;
 use Hyva\OrderApiBundles\Model\BundlePriceType;
 use Hyva\OrderApiBundles\Model\BundleRowLinker;
@@ -22,27 +23,24 @@ use Hyva\OrderApiBundles\Model\ChosenSelectionsReader;
 use Hyva\OrderApiBundles\Model\DescribedComponents;
 use Hyva\OrderApiBundles\Model\LinkedComponent;
 use Hyva\OrderApiBundles\Model\Quantities;
-use Hyva\OrderApiBundles\Model\StoredRows;
 use Hyva\OrderApiBundles\Model\VirtualRows;
 use Hyva\OrderApiBundles\Plugin\LinkBundleRowsPlugin;
+use Hyva\OrderApiBundles\Test\Unit\Fixture\BundleOrderTestCase;
 use Hyva\OrderApiBundles\Test\Unit\Fixture\Rows;
-use Magento\Catalog\Api\ProductRepositoryInterface;
-use Magento\Catalog\Model\Product;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Serialize\Serializer\Json;
-use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Sales\Api\OrderRepositoryInterface;
 use Magento\Sales\Model\Order\Item;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
-use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 /**
  * The Lighting Trio, sold twice on one order: a floor lamp (option 9), a table
  * lamp (option 10) and two sconces (option 11) per bundle.
  */
-class BundleRowLinkerTest extends TestCase
+class BundleRowLinkerTest extends BundleOrderTestCase
 {
     private const CHOSEN = [[9, [9], 1], [10, [10], 1], [11, [11], 2]];
 
@@ -807,7 +805,7 @@ class BundleRowLinkerTest extends TestCase
 
     #[Test]
     #[DataProvider('catalogFailures')]
-    public function aCatalogFailureOnTheSecondBundleLeavesTheFirstUnlinked(\Exception $failure): void
+    public function aCatalogFailureOnTheSecondBundleLeavesTheFirstUnlinked(Exception $failure): void
     {
         $first = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
@@ -828,7 +826,7 @@ class BundleRowLinkerTest extends TestCase
         try {
             $this->linker($catalog)->link($this->order([$first, $lamp, $second, $chair]));
             self::fail('the order was not refused');
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             self::assertSame($failure, $e);
         }
 
@@ -841,7 +839,7 @@ class BundleRowLinkerTest extends TestCase
     {
         return [
             'a refusal' => [new LocalizedException(__('The bundle "pair" names the selection 101, which the catalog does not hold for it.'))],
-            'an error reading the catalog' => [new \RuntimeException('connection lost')],
+            'an error reading the catalog' => [new RuntimeException('connection lost')],
         ];
     }
 
@@ -1021,53 +1019,6 @@ class BundleRowLinkerTest extends TestCase
         return $rows;
     }
 
-    /**
-     * @param array<int, bool> $virtualByProductId the catalog's products by id, and whether each is virtual;
-     *     any other product id is one the catalog does not hold
-     * @param array<int, array<string, mixed>> $storedRows the rows the database holds, by item id
-     */
-    private function linker(CatalogComponents $catalog, array $virtualByProductId = [], array $storedRows = []): BundleRowLinker
-    {
-        return new BundleRowLinker(
-            new ChosenSelectionsReader(),
-            new BundleDescriptionReader(),
-            new DescribedComponents(new Quantities()),
-            $catalog,
-            new CheckoutOptions(new Json()),
-            new VirtualRows($this->products($virtualByProductId)),
-            $this->storedRows($storedRows),
-        );
-    }
-
-    /**
-     * @param array<int, array<string, mixed>> $rows the rows the database holds, by item id
-     */
-    private function storedRows(array $rows): StoredRows
-    {
-        $storedRows = $this->createMock(StoredRows::class);
-        $storedRows->method('read')->willReturnCallback(
-            static fn (array $itemIds): array => array_intersect_key($rows, array_flip($itemIds)),
-        );
-        return $storedRows;
-    }
-
-    /**
-     * @param array<int, bool> $virtualByProductId
-     */
-    private function products(array $virtualByProductId): ProductRepositoryInterface
-    {
-        $repository = $this->createMock(ProductRepositoryInterface::class);
-        $repository->method('getById')->willReturnCallback(function (int $productId) use ($virtualByProductId): Product {
-            if (!array_key_exists($productId, $virtualByProductId)) {
-                throw new NoSuchEntityException();
-            }
-            $product = $this->createMock(Product::class);
-            $product->method('isVirtual')->willReturn($virtualByProductId[$productId]);
-            return $product;
-        });
-        return $repository;
-    }
-
     private function catalogOfADynamicBundleShippedTogether(): CatalogComponents
     {
         $catalog = $this->createMock(CatalogComponents::class);
@@ -1086,19 +1037,6 @@ class BundleRowLinkerTest extends TestCase
         $catalog = $this->createMock(CatalogComponents::class);
         $catalog->expects(self::never())->method('place');
         return $catalog;
-    }
-
-    /**
-     * @param Item[] $items
-     */
-    private function order(array $items, ?int $entityId = null, ?float $baseToOrderRate = null, ?int $storeId = null): OrderInterface
-    {
-        $order = $this->createMock(OrderInterface::class);
-        $order->method('getItems')->willReturn($items);
-        $order->method('getStoreId')->willReturn($storeId);
-        $order->method('getEntityId')->willReturn($entityId);
-        $order->method('getBaseToOrderRate')->willReturn($baseToOrderRate);
-        return $order;
     }
 
     /**

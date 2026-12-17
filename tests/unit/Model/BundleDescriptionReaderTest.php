@@ -14,6 +14,7 @@ use Hyva\OrderApiBundles\Model\BundlePriceType;
 use Hyva\OrderApiBundles\Model\BundleShipmentType;
 use Hyva\OrderApiBundles\Test\Unit\Fixture\Rows;
 use Magento\Framework\Exception\LocalizedException;
+use Magento\Sales\Model\Order\Item;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -140,9 +141,9 @@ class BundleDescriptionReaderTest extends TestCase
     }
 
     /**
-     * @param \Magento\Sales\Model\Order\Item[] $components
+     * @param Item[] $components
      */
-    private function refusal(\Magento\Sales\Model\Order\Item $bundle, array $components): string
+    private function refusal(Item $bundle, array $components): string
     {
         try {
             (new BundleDescriptionReader())->read($bundle, $components);

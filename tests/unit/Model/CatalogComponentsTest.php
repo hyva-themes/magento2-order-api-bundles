@@ -15,22 +15,19 @@ use Hyva\OrderApiBundles\Model\CatalogComponents;
 use Hyva\OrderApiBundles\Model\ChosenSelections;
 use Hyva\OrderApiBundles\Model\ChosenSelectionsReader;
 use Hyva\OrderApiBundles\Model\Quantities;
-use Hyva\OrderApiBundles\Test\Unit\Fixture\LightingTrioCatalog;
+use Hyva\OrderApiBundles\Test\Unit\Fixture\BundleOrderTestCase;
 use Hyva\OrderApiBundles\Test\Unit\Fixture\Rows;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Sales\Model\Order\Item;
 use PHPUnit\Framework\Attributes\Test;
-use PHPUnit\Framework\TestCase;
 
 /**
  * An undescribed bundle, placed against the catalog as it is when the order arrives.
  */
-class CatalogComponentsTest extends TestCase
+class CatalogComponentsTest extends BundleOrderTestCase
 {
-    use LightingTrioCatalog;
-
     #[Test]
     public function aDynamicBundleTakesItsTypesFromTheProductAndItsPricesFromTheRows(): void
     {

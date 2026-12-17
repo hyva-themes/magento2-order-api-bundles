@@ -14,6 +14,7 @@ use Magento\Bundle\Api\ProductOptionRepositoryInterface;
 use Magento\BundleGraphQl\Model\Resolver\Order\Item\BundleOptions as OrderHistoryBundleOptions;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\CatalogInventory\Model\StockRegistryStorage;
+use Magento\Framework\Api\SearchCriteriaInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DataObject;
 use Magento\Framework\DB\Adapter\AdapterInterface;
@@ -21,6 +22,7 @@ use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\Webapi\ServiceInputProcessor;
+use Magento\InventoryIndexer\Model\StockIndexTableNameResolverInterface;
 use Magento\Quote\Api\CartRepositoryInterface;
 use Magento\Quote\Model\QuoteFactory;
 use Magento\Quote\Model\QuoteManagement;
@@ -30,6 +32,7 @@ use Magento\Sales\Api\Data\CreditmemoItemCreationInterface;
 use Magento\Sales\Api\Data\InvoiceItemCreationInterface;
 use Magento\Sales\Api\Data\OrderExtensionInterface;
 use Magento\Sales\Api\Data\OrderInterface;
+use Magento\Sales\Api\Data\OrderSearchResultInterface;
 use Magento\Sales\Api\Data\ShipmentCreationArgumentsExtensionFactory;
 use Magento\Sales\Api\Data\ShipmentCreationArgumentsInterface;
 use Magento\Sales\Api\Data\ShipmentItemCreationInterface;
@@ -42,6 +45,9 @@ use Magento\Sales\Model\Order\ItemRepository;
 use Magento\Sales\Model\OrderRepository;
 use Magento\Sales\Model\Service\OrderService;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
+use ReflectionProperty;
+use Throwable;
 
 /**
  * A live store with the module installed, and a bundle of its catalog sold through the order API.
@@ -318,24 +324,24 @@ abstract class BundleStoreCase extends TestCase
             {
             }
 
-            public function save(OrderInterface $entity)
+            public function save(OrderInterface $entity): OrderInterface
             {
                 $entity->setCanSendNewEmailFlag(false);
                 $this->built = array_map(static fn ($item) => $item->getProductOptions(), array_values($entity->getItems()));
                 return $this->repository->save($entity);
             }
 
-            public function get($id)
+            public function get($id): OrderInterface
             {
                 return $this->repository->get($id);
             }
 
-            public function getList(\Magento\Framework\Api\SearchCriteriaInterface $searchCriteria)
+            public function getList(SearchCriteriaInterface $searchCriteria): OrderSearchResultInterface
             {
                 return $this->repository->getList($searchCriteria);
             }
 
-            public function delete(OrderInterface $entity)
+            public function delete(OrderInterface $entity): bool
             {
                 return $this->repository->delete($entity);
             }
@@ -538,9 +544,9 @@ abstract class BundleStoreCase extends TestCase
                 continue;
             }
             try {
-                $options = (new \ReflectionMethod($resolver, 'getBundleOptions'))
+                $options = (new ReflectionMethod($resolver, 'getBundleOptions'))
                     ->invoke($resolver, $item, ['product_sale_price' => ['currency' => 'EUR']]);
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
                 $this->differences[] = 'order history: ' . get_class($e) . ': ' . $e->getMessage();
                 return;
             }
@@ -589,7 +595,7 @@ abstract class BundleStoreCase extends TestCase
         foreach ($repositories as $class => $interface) {
             $repository = self::$objectManager->get($interface);
             self::assertInstanceOf($class, $repository);
-            (new \ReflectionProperty($class, 'registry'))->setValue($repository, []);
+            (new ReflectionProperty($class, 'registry'))->setValue($repository, []);
         }
     }
 
@@ -833,7 +839,7 @@ abstract class BundleStoreCase extends TestCase
             $connection->select()->from($this->table('inventory_stock_sales_channel'), ['stock_id'])
                 ->where('type = ?', 'website')->where('code = ?', self::WEBSITE_CODE)
         );
-        $table = self::$objectManager->get(\Magento\InventoryIndexer\Model\StockIndexTableNameResolverInterface::class)
+        $table = self::$objectManager->get(StockIndexTableNameResolverInterface::class)
             ->execute($stockId);
         $type = $connection->fetchOne(
             'SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
