@@ -92,6 +92,23 @@ The rules:
 - **Each component** comes after its bundle row and names it in `parent_item`, by the bundle's `sku`.
 - **Always send `product_type: "bundle"` in `parent_item`.** Without it Magento takes the parent for another kind of product. A typo in the SKU then stores the component unlinked, where it should refuse the order.
 
+### What each row needs
+
+The module links the rows and writes their options. Everything else on a row is stored as you post it, so post it as the sale had it:
+
+| Field | Bundle row | Component |
+|---|---|---|
+| `sku`, `product_id`, `name` | the bundle's | the product sold; without a description, `name` is not used, and with one it is the selection's title in the bundle's options |
+| `product_type` | `bundle` | the product's type (`simple`, `virtual`, …); stored as posted |
+| `qty_ordered` | the number of bundles | the quantity per bundle times the number of bundles (see [Quantities](#quantities)) |
+| `parent_item` | none | `sku`, `product_id` and `product_type: "bundle"` of its bundle row |
+| `product_option.extension_attributes.bundle_options` | the chosen options and selections | none |
+| `price`, `row_total`, `tax_amount`, `discount_amount` and the rest of the money, with their `base_` columns | **dynamic:** the sums of its components, which carry the money. **fixed:** the bundle's price and totals | **dynamic:** the component's own share. **fixed:** `price` is the selection's unit price, and the totals, tax and discount are 0 |
+| `weight`, `row_weight` | as the sale had them; the module never sets them | as the sale had them |
+| `is_virtual` | set by the module | set by the module, except for a product the catalog no longer holds |
+
+Shipped together or separately doesn't change what you post: `bundle_shipment_type`, or the catalog without a description, decides which rows a shipment names. Shipped together, a shipment names the bundle row; shipped separately, it names the components.
+
 The `extension_attributes` on the items in the example are optional. They are explained next.
 
 ### Describe the bundle
@@ -233,6 +250,13 @@ This is the REST answer. Over SOAP, Magento renumbers a fault's numbered paramet
 
 Version 0.1.0 sends its sentences with `parameters` as a plain list of the values, and no `outcome` or `reason_code`.
 
+## Limits of Magento itself
+
+Two things Magento does the same for a checkout order, which a client of the order API should know:
+
+- **After a partial invoice of a fixed-price bundle, name the rows of the next invoice.** An invoice that names no rows takes the full ordered quantity of every row that carries no money, whatever was invoiced before. The components' invoiced quantities then run over what was ordered, and with Magento Inventory a later return of the bundle is booked as a reservation instead of going back on the shelf.
+- **With Magento Inventory, name the components in a credit memo's return to stock.** A return to stock that names only the bundle row puts nothing back on the shelf: Magento Inventory returns a line only when its own row is named. Without Magento Inventory, the bundle row's return takes its components along.
+
 ## What the module leaves alone
 
 It only links a component that names a bundle on the same order and isn't stored yet. Everything else is saved as posted:
@@ -248,6 +272,8 @@ Whether a row needs linking depends only on the rows. A save that failed and is 
 ## Check that the store supports it
 
 Magento refuses extension attributes that no module declares. So before you send a description, ask the store whether the module is there:
+
+For example, a store with 0.1.1 installed and no stock package answers:
 
 ```http
 GET /rest/V1/order-api/bundles
