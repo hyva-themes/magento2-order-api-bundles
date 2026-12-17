@@ -22,23 +22,39 @@ use Magento\Sales\Model\Order\Item;
  * Places the components of an undescribed bundle against the catalog as it is
  * now: the order says nothing else. Components are matched to the selections
  * the bundle row chose by product id, and the bundle's two types are the
- * product's.
+ * product's. The catalog is read in the order's store view, as the checkout
+ * reads it: the option titles, the selection names and the selection prices
+ * are that store view's.
  */
 class CatalogComponents
 {
     public function __construct(
         private readonly ProductRepositoryInterface $productRepository,
         private readonly Quantities $quantities,
+        private readonly StorefrontEnvironment $storefront,
     ) {
     }
 
     /**
      * @param Item[] $components
+     * @param int $storeId the order's store view; 0 reads the catalog in the store of the call
      * @throws BundleRefusedException when the catalog's bundle cannot place a component or a chosen selection
      */
-    public function place(Item $bundle, array $components, ChosenSelections $chosen, float $baseToOrderRate): CatalogMatch
+    public function place(Item $bundle, array $components, ChosenSelections $chosen, float $baseToOrderRate, int $storeId): CatalogMatch
     {
-        $product = $this->bundleProduct($bundle);
+        return $this->storefront->run(
+            $storeId,
+            fn (): CatalogMatch => $this->placeInStore($bundle, $components, $chosen, $baseToOrderRate, $storeId),
+        );
+    }
+
+    /**
+     * @param Item[] $components
+     * @throws BundleRefusedException
+     */
+    private function placeInStore(Item $bundle, array $components, ChosenSelections $chosen, float $baseToOrderRate, int $storeId): CatalogMatch
+    {
+        $product = $this->bundleProduct($bundle, $storeId);
         /** @var BundleType $type */
         $type = $product->getTypeInstance();
         $priceType = (int) $product->getPriceType() === Price::PRICE_TYPE_FIXED ? BundlePriceType::Fixed : BundlePriceType::Dynamic;
@@ -107,10 +123,10 @@ class CatalogComponents
     /**
      * @throws BundleRefusedException when the catalog holds no bundle under the row's product id
      */
-    private function bundleProduct(Item $bundle): Product
+    private function bundleProduct(Item $bundle, int $storeId): Product
     {
         try {
-            $product = $this->productRepository->getById((int) $bundle->getProductId(), false, (int) $bundle->getStoreId());
+            $product = $this->productRepository->getById((int) $bundle->getProductId(), false, $storeId);
         } catch (NoSuchEntityException) {
             $product = null;
         }

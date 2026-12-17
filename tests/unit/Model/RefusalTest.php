@@ -112,6 +112,7 @@ class RefusalTest extends TestCase
             $components,
             (new ChosenSelectionsReader())->read($bundle),
             1.0,
+            1,
         );
         $trio = static fn (array $description = []): Item => Rows::bundle('trio', 170, 2, [[9, [9], 1]], $description);
         $lamp = static fn (array $description = []): Item => Rows::component('lamp', 40, 2, 100, 'trio', $description);
@@ -191,6 +192,7 @@ class RefusalTest extends TestCase
                 [],
                 (new ChosenSelectionsReader())->read($trio()),
                 1.0,
+                1,
             )],
             'a selection the catalog lacks' => ['catalog_selection_not_found', static fn (self $test) => $undescribed(
                 $test,
@@ -296,7 +298,7 @@ class RefusalTest extends TestCase
     {
         $repository = $this->createMock(ProductRepositoryInterface::class);
         $repository->method('getById')->willThrowException(new NoSuchEntityException());
-        return new CatalogComponents($repository, new Quantities());
+        return new CatalogComponents($repository, new Quantities(), $this->storefront());
     }
 
     /**

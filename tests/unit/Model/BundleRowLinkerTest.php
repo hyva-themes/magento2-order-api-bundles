@@ -201,6 +201,25 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
+    public function theCatalogIsReadInTheOrdersStoreViewElseTheBundleRows(): void
+    {
+        $stores = [];
+        $catalog = $this->createMock(CatalogComponents::class);
+        $catalog->method('place')->willReturnCallback(
+            static function (Item $row, array $components, ChosenSelections $chosen, float $rate, int $storeId) use (&$stores): CatalogMatch {
+                $stores[] = $storeId;
+                return new CatalogMatch([], BundlePriceType::Fixed, BundleShipmentType::Together);
+            },
+        );
+        $rows = static fn (): array => [Rows::bundle('trio', 170, 2, self::CHOSEN), Rows::component('lamp', 40, 2, 0, 'trio')];
+
+        $this->linker($catalog)->link($this->order($rows(), storeId: 3));
+        $this->linker($catalog)->link($this->order($rows()));
+
+        self::assertSame([3, 1], $stores, 'the bundle row of the fixture is in store 1');
+    }
+
+    #[Test]
     #[DataProvider('typesTheCatalogAgreesWith')]
     public function anOrderReadOverTheApiAndPostedAsANewOneIsLinkedAgainstTheCatalog(array $stated): void
     {
@@ -1060,10 +1079,11 @@ class BundleRowLinkerTest extends TestCase
     /**
      * @param Item[] $items
      */
-    private function order(array $items, ?int $entityId = null, ?float $baseToOrderRate = null): OrderInterface
+    private function order(array $items, ?int $entityId = null, ?float $baseToOrderRate = null, ?int $storeId = null): OrderInterface
     {
         $order = $this->createMock(OrderInterface::class);
         $order->method('getItems')->willReturn($items);
+        $order->method('getStoreId')->willReturn($storeId);
         $order->method('getEntityId')->willReturn($entityId);
         $order->method('getBaseToOrderRate')->willReturn($baseToOrderRate);
         return $order;

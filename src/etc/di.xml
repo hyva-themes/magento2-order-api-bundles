@@ -20,4 +20,11 @@
         <plugin name="hyva_order_api_bundles_add_bundle_types"
                 type="Hyva\OrderApiBundles\Plugin\AddBundleTypesPlugin"/>
     </type>
+    <!-- Its own emulation object, so starting and stopping the store's
+         environment never ends an emulation someone else started. -->
+    <type name="Hyva\OrderApiBundles\Model\StorefrontEnvironment">
+        <arguments>
+            <argument name="emulation" xsi:type="object" shared="false">Magento\Store\Model\App\Emulation</argument>
+        </arguments>
+    </type>
 </config>

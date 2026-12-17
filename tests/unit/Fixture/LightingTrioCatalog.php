@@ -11,18 +11,23 @@ namespace Hyva\OrderApiBundles\Test\Unit\Fixture;
 
 use Hyva\OrderApiBundles\Model\CatalogComponents;
 use Hyva\OrderApiBundles\Model\Quantities;
+use Hyva\OrderApiBundles\Model\StorefrontEnvironment;
 use Magento\Bundle\Model\Product\Type as BundleType;
 use Magento\Bundle\Model\ResourceModel\Option\Collection as OptionCollection;
 use Magento\Bundle\Model\ResourceModel\Selection\Collection as SelectionCollection;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product;
 use Magento\Framework\DataObject;
+use Magento\Store\Model\App\Emulation;
 
 /**
  * The catalog behind the undescribed cases, for a TestCase to mock with.
  */
 trait LightingTrioCatalog
 {
+    /** @var string[] where the catalog was read, in order */
+    private array $catalogReads = [];
+
     /**
      * The Lighting Trio as the catalog holds it: option 9 (Floor lamp, selection 9, product 40) and
      * option 11 (Wall light, selection 11, product 62).
@@ -57,8 +62,28 @@ trait LightingTrioCatalog
         $bundle = $this->product(['entity_id' => 170, 'price_type' => $priceType, 'shipment_type' => $shipmentType], $priceModel);
         $bundle->setTypeInstance($type);
         $repository = $this->createMock(ProductRepositoryInterface::class);
-        $repository->method('getById')->with(170)->willReturn($bundle);
-        return new CatalogComponents($repository, new Quantities());
+        $repository->method('getById')->willReturnCallback(function (int $productId, bool $editMode, int $storeId) use ($bundle): Product {
+            self::assertSame(170, $productId);
+            $this->catalogReads[] = 'product in store ' . $storeId;
+            return $bundle;
+        });
+        return new CatalogComponents($repository, new Quantities(), $this->storefront());
+    }
+
+    /**
+     * The store view environment, which records into catalogReads where it starts and stops.
+     */
+    private function storefront(): StorefrontEnvironment
+    {
+        $emulation = $this->createMock(Emulation::class);
+        $emulation->method('startEnvironmentEmulation')->willReturnCallback(function (int $storeId): void {
+            $this->catalogReads[] = 'start ' . $storeId;
+        });
+        $emulation->method('stopEnvironmentEmulation')->willReturnCallback(function () use ($emulation): Emulation {
+            $this->catalogReads[] = 'stop';
+            return $emulation;
+        });
+        return new StorefrontEnvironment($emulation);
     }
 
     /**

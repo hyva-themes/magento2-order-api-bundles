@@ -99,7 +99,7 @@ You can tell the store exactly what you sold, so it doesn't have to look the bun
 What happens depends on how much of it you send:
 
 - **All six.** The bundle is stored as you describe it, and the catalog is read only for whether each component is virtual. A sale made before a selection was removed, or before a quantity or a type changed, is stored as it was sold. Send the description if your sales can reach the store later than they were made, as with a point of sale that works offline.
-- **None.** The bundle is matched against the catalog as it is when the order arrives. The price type and shipment type come from the product, and components are matched to the chosen selections by product id. The same product in two options can't be told apart this way. You may still send `bundle_price_type` or `bundle_shipment_type` on the bundle row; each one you send has to be the product's.
+- **None.** The bundle is matched against the catalog as it is when the order arrives. The price type and shipment type come from the product, and components are matched to the chosen selections by product id. The catalog is read in the order's store view (its `store_id`, else the bundle row's), so the option titles, selection names and selection prices are that store view's, as at checkout. The same product in two options can't be told apart this way. You may still send `bundle_price_type` or `bundle_shipment_type` on the bundle row; each one you send has to be the product's.
 - **Some of them.** The order is refused. The module never fills a gap in what you sent with what the catalog says now.
 
 ### Quantities

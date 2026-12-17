@@ -65,7 +65,8 @@ class BundleRowLinker
         // Every bundle is placed before any is written, so a refusal leaves the whole order as it arrived.
         $writes = [];
         foreach ($grouped as ['bundle' => $bundle, 'components' => $components]) {
-            $writes[] = $this->place($bundle, $components, $baseToOrderRate);
+            $storeId = (int) ($order->getStoreId() ?: $bundle->getStoreId());
+            $writes[] = $this->place($bundle, $components, $baseToOrderRate, $storeId);
         }
         foreach ($writes as $write) {
             $write();
@@ -81,9 +82,10 @@ class BundleRowLinker
 
     /**
      * @param Item[] $components
+     * @param int $storeId the store view the catalog is read in: the order's, else the bundle row's
      * @throws BundleRefusedException
      */
-    private function place(Item $bundle, array $components, float $baseToOrderRate): Closure
+    private function place(Item $bundle, array $components, float $baseToOrderRate, int $storeId): Closure
     {
         $chosen = $this->chosenSelectionsReader->read($bundle);
         $description = $this->descriptionReader->read($bundle, $components);
@@ -95,7 +97,7 @@ class BundleRowLinker
                 $writeVirtual();
             };
         }
-        $match = $this->catalogComponents->place($bundle, $components, $chosen, $baseToOrderRate);
+        $match = $this->catalogComponents->place($bundle, $components, $chosen, $baseToOrderRate, $storeId);
         $this->descriptionReader->refuseOtherTypes($bundle, $match->priceType, $match->shipmentType);
         $writeVirtual = $this->virtualRows->read($bundle, $components);
         return function () use ($bundle, $match, $chosen, $writeVirtual): void {

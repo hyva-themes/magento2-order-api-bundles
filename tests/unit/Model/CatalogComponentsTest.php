@@ -38,7 +38,7 @@ class CatalogComponentsTest extends TestCase
         $sconce = Rows::component('sconce', 62, 4, 20, 'trio');
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
 
-        $match = $this->catalog(priceType: 0, shipmentType: 1)->place($bundle, [$sconce, $lamp], $this->chosen($bundle), 1.0);
+        $match = $this->catalog(priceType: 0, shipmentType: 1)->place($bundle, [$sconce, $lamp], $this->chosen($bundle), 1.0, 1);
 
         self::assertSame(BundlePriceType::Dynamic, $match->priceType);
         self::assertSame(BundleShipmentType::Separately, $match->shipmentType);
@@ -56,7 +56,7 @@ class CatalogComponentsTest extends TestCase
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
         $lamp = Rows::component('lamp', 40, 2, 0, 'trio');
 
-        $match = $this->catalog(priceType: 1, shipmentType: 0, selectionPrice: 85.0)->place($bundle, [$lamp], $this->chosen($bundle), 1.0);
+        $match = $this->catalog(priceType: 1, shipmentType: 0, selectionPrice: 85.0)->place($bundle, [$lamp], $this->chosen($bundle), 1.0, 1);
 
         self::assertSame(BundlePriceType::Fixed, $match->priceType);
         self::assertSame(BundleShipmentType::Together, $match->shipmentType);
@@ -70,7 +70,7 @@ class CatalogComponentsTest extends TestCase
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
         $lamp = Rows::component('lamp', 40, 2, 0, 'trio');
 
-        $match = $this->catalog(priceType: 1, selectionPrice: 85.0)->place($bundle, [$lamp], $this->chosen($bundle), 1.2);
+        $match = $this->catalog(priceType: 1, selectionPrice: 85.0)->place($bundle, [$lamp], $this->chosen($bundle), 1.2, 1);
 
         self::assertSame(85.0, $match->components[0]->unitPrice, 'the selection attributes keep the base price, as checkout does');
         self::assertEqualsWithDelta(102.0, $match->components[0]->listedUnitPrice, 0.00001, 'the bundle row lists it in the order currency');
@@ -82,9 +82,20 @@ class CatalogComponentsTest extends TestCase
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
         $lamp = Rows::component('lamp', 40, 2, 120, 'trio');
 
-        $match = $this->catalog(priceType: 0)->place($bundle, [$lamp], $this->chosen($bundle), 1.2);
+        $match = $this->catalog(priceType: 0)->place($bundle, [$lamp], $this->chosen($bundle), 1.2, 1);
 
         self::assertSame([120.0, 120.0], [$match->components[0]->unitPrice, $match->components[0]->listedUnitPrice]);
+    }
+
+    #[Test]
+    public function theCatalogIsReadInTheOrdersStoreView(): void
+    {
+        $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
+        $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
+
+        $this->catalog()->place($bundle, [$lamp], $this->chosen($bundle), 1.0, 3);
+
+        self::assertSame(['start 3', 'product in store 3', 'stop'], $this->catalogReads);
     }
 
     #[Test]
@@ -95,7 +106,7 @@ class CatalogComponentsTest extends TestCase
 
         self::assertSame(
             'The bundle "trio" names the selection 10, which the catalog does not hold for it.',
-            $this->refusal(fn () => $this->catalog()->place($bundle, [$lamp], $this->chosen($bundle), 1.0)),
+            $this->refusal(fn () => $this->catalog()->place($bundle, [$lamp], $this->chosen($bundle), 1.0, 1)),
         );
     }
 
@@ -108,7 +119,7 @@ class CatalogComponentsTest extends TestCase
 
         self::assertSame(
             'The bundle "trio" names the selection "lamp-arc-floor" under an option it does not belong to.',
-            $this->refusal(fn () => $this->catalog()->place($bundle, [$lamp, $sconce], $this->chosen($bundle), 1.0)),
+            $this->refusal(fn () => $this->catalog()->place($bundle, [$lamp, $sconce], $this->chosen($bundle), 1.0, 1)),
         );
     }
 
@@ -120,7 +131,7 @@ class CatalogComponentsTest extends TestCase
 
         self::assertSame(
             'The bundle "trio" names the selection "sconce-wall-brass", and no line of it sells that product in that quantity.',
-            $this->refusal(fn () => $this->catalog()->place($bundle, [$sconce], $this->chosen($bundle), 1.0)),
+            $this->refusal(fn () => $this->catalog()->place($bundle, [$sconce], $this->chosen($bundle), 1.0, 1)),
         );
     }
 
@@ -133,7 +144,7 @@ class CatalogComponentsTest extends TestCase
 
         self::assertSame(
             'The line "vase" is not one of the selections the bundle "trio" names.',
-            $this->refusal(fn () => $this->catalog()->place($bundle, [$lamp, $stray], $this->chosen($bundle), 1.0)),
+            $this->refusal(fn () => $this->catalog()->place($bundle, [$lamp, $stray], $this->chosen($bundle), 1.0, 1)),
         );
     }
 
@@ -146,7 +157,7 @@ class CatalogComponentsTest extends TestCase
 
         self::assertSame(
             'The line "trio" names no bundle the catalog holds. Describe the bundle to place it without the catalog.',
-            $this->refusal(fn () => (new CatalogComponents($repository, new Quantities()))->place($bundle, [], $this->chosen($bundle), 1.0)),
+            $this->refusal(fn () => (new CatalogComponents($repository, new Quantities(), $this->storefront()))->place($bundle, [], $this->chosen($bundle), 1.0, 1)),
         );
     }
 
