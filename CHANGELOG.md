@@ -14,9 +14,15 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 * On Magento 2.4.7 and 2.4.8, an order posted back gets the stored options of its own rows only. An item id of another order's row no longer brought that row's options into the answer.
 * A refusal that names several selections says so in the plural. A sentence that names one selection is unchanged.
 * The refusal of a new row that names a stored bundle row by SKU writes "SKU" in capitals.
+* Quantities are compared exactly at the 4 decimals Magento stores, no longer with a float tolerance: a component sold 1.0001 per bundle no longer passes for an `option_qty` of 1. A component whose quantity is 0 at 4 decimals is refused with the new reason code `qty_per_bundle_not_positive`, where it was linked as 0 per bundle. A bundle row ordered in part of a bundle without `is_qty_decimal` is refused with the new reason code `bundle_qty_not_whole`; Magento's invoices cut such a quantity to a whole number.
+* An undescribed bundle is refused where the checkout would not take its choice: a required option with nothing chosen under it (`required_option_not_chosen`), more than one selection under a drop-down or radio-button option (`option_takes_one_selection`), or a component in another quantity per bundle than the catalog fixes for a selection whose quantity can't be changed (`qty_fixed_by_catalog`). A described bundle is not checked against the catalog, as before.
+* The buy request of a linked bundle row and of its components names the quantity per bundle of every option with one selection, also where the bundle row sent no `option_qty`. A reorder took 1 of such a component, and an order read and posted as a new one was refused.
+* A new order's `is_virtual` is set from its rows, as at checkout: virtual when every row that is not under another row is. An order posted as virtual with a shippable row could not be shipped. An order with a row that sends no `is_virtual` keeps what was posted.
+* A bundle row's `is_virtual` counts a component the catalog no longer holds with the value posted for it, so a bundle row is virtual exactly when all its components are.
 
 ### Changed
 * The README says that the stock package only takes the stock of an order that sends `reserve_stock: true`, and shows it in the example, and that `companion_ok: true` does not say the store takes stock.
+* The README says that a described bundle is stored on the caller's word without the catalog, that selection prices are stored unconverted, which fields each row needs per price type and shipment type, and two limits of Magento itself: an invoice after a partial invoice of a fixed-price bundle has to name its rows, and with Magento Inventory a return to stock has to name the components.
 
 ## 0.1.1 (2026-12-14)
 
