@@ -587,6 +587,85 @@ class BundleRowLinkerTest extends TestCase
         self::assertNull($bundle->getProductOptions());
     }
 
+    // ---- a stored bundle posted back
+
+    #[Test]
+    public function aStoredBundlePostedBackWithTheChoiceItIsStoredWithIsLeftAsItWas(): void
+    {
+        $rows = $this->readBack();
+
+        $this->linker($this->catalogNeverAsked(), storedRows: $this->storedTrio())->link($this->order($rows, 77));
+
+        foreach ($rows as $row) {
+            self::assertNull($row->getProductOptions(), $row->getSku());
+        }
+    }
+
+    #[Test]
+    #[DataProvider('choicesOtherThanTheStoredOne')]
+    public function aStoredBundleRowPostedBackWithAnotherChoiceIsRefused(array $chosen): void
+    {
+        $rows = $this->readBack();
+        $rows[0]->setData('product_option', Rows::bundle('trio', 170, 2, $chosen)->getProductOption());
+
+        self::assertSame(
+            'The stored bundle row "trio" (item 500) sends other selections or option quantities than it is stored with. A stored bundle row keeps its choice.',
+            $this->refusal($rows, 77, $this->storedTrio()),
+        );
+    }
+
+    public static function choicesOtherThanTheStoredOne(): array
+    {
+        return [
+            'another selection' => [[[9, [19], 1], [10, [10], 1], [11, [11], 2]]],
+            'an option left out' => [[[9, [9], 1], [11, [11], 2]]],
+            'an option added' => [[[9, [9], 1], [10, [10], 1], [11, [11], 2], [12, [12], 1]]],
+            'another option quantity' => [[[9, [9], 1], [10, [10], 1], [11, [11], 3]]],
+        ];
+    }
+
+    #[Test]
+    public function aStoredBundleRowPostedBackWithoutAChoiceOrWithoutAnOptionQuantityIsLeftAsItWas(): void
+    {
+        $rows = $this->readBack();
+        $rows[0]->setData('product_option', null);
+        $withoutQuantities = $this->readBack();
+        $withoutQuantities[0]->setData('product_option', Rows::bundle('trio', 170, 2, [[9, [9]], [10, [10]], [11, [11]]])->getProductOption());
+
+        $this->linker($this->catalogNeverAsked(), storedRows: $this->storedTrio())->link($this->order($rows, 77));
+        $this->linker($this->catalogNeverAsked(), storedRows: $this->storedTrio())->link($this->order($withoutQuantities, 77));
+
+        self::assertNull($rows[0]->getProductOptions());
+        self::assertNull($withoutQuantities[0]->getProductOptions());
+    }
+
+    #[Test]
+    public function aStoredComponentPostedBackAsAnotherProductIsRefused(): void
+    {
+        $rows = $this->readBack();
+        $rows[1]->setData('product_id', 41);
+
+        self::assertSame(
+            'The stored line "lamp" (item 501) sends the product 41, and it is stored as the product 40. A stored line keeps its choice.',
+            $this->refusal($rows, 77, $this->storedTrio()),
+        );
+    }
+
+    #[Test]
+    public function aStoredRowThatIsNoPartOfABundleIsNotCompared(): void
+    {
+        $child = Rows::component('shirt-red-m', 70, 1, 25, 'shirt', parentType: 'configurable');
+        $child->setData('item_id', 701);
+        $child->setData('product_id', 71);
+
+        $this->linker($this->catalogNeverAsked(), storedRows: [
+            701 => ['order_id' => 77, 'product_id' => 70, 'product_type' => 'simple', 'parent_product_type' => 'configurable',
+                'chosen' => [], 'chosen_qty' => []],
+        ])->link($this->order([$child], 77));
+
+        self::assertNull($child->getProductOptions());
+    }
+
     // ---- refusals
 
     #[Test]
@@ -891,6 +970,22 @@ class BundleRowLinkerTest extends TestCase
             $component->setData('parent_item_id', 500);
             $component->getParentItem()->setData('item_id', 500);
             $rows[] = $component;
+        }
+        return $rows;
+    }
+
+    /**
+     * The rows of readBack() as the database holds them.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function storedTrio(): array
+    {
+        $rows = [500 => ['order_id' => 77, 'product_id' => 170, 'product_type' => 'bundle', 'parent_product_type' => '',
+            'chosen' => [9 => [9], 10 => [10], 11 => [11]], 'chosen_qty' => [9 => 1, 10 => 1, 11 => 2]]];
+        foreach ([501 => 40, 502 => 43, 503 => 62] as $itemId => $productId) {
+            $rows[$itemId] = ['order_id' => 77, 'product_id' => $productId, 'product_type' => 'simple',
+                'parent_product_type' => 'bundle', 'chosen' => [], 'chosen_qty' => []];
         }
         return $rows;
     }

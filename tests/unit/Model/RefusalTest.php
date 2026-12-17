@@ -127,6 +127,10 @@ class RefusalTest extends TestCase
             'a component for a stored bundle row' => ['bundle_row_stored', static fn (self $test) => $test->linker()->link(
                 $test->order([$storedTrio, Rows::component('lamp-spare', 44, 2, 30, 'trio')]),
             )],
+            'a stored bundle row with another choice' => ['choice_changed', static fn (self $test) => $test->linker([
+                500 => ['order_id' => 77, 'product_id' => 170, 'product_type' => 'bundle', 'parent_product_type' => '',
+                    'chosen' => [9 => [10]], 'chosen_qty' => [9 => 1]],
+            ])->link($test->order([$storedTrio], 77))],
             'no selections' => ['no_selections', static fn () => (new ChosenSelectionsReader())->read(Rows::bundle('trio', 170, 2, []))],
             'an option chosen twice' => ['option_chosen_twice', static fn () => (new ChosenSelectionsReader())->read(
                 Rows::bundle('trio', 170, 2, [[9, [9], 1], [9, [10], 1]]),
@@ -270,8 +274,13 @@ class RefusalTest extends TestCase
         return $pairs;
     }
 
-    private function linker(): BundleRowLinker
+    /**
+     * @param array<int, array<string, mixed>> $storedRows the rows the database holds, by item id
+     */
+    private function linker(array $storedRows = []): BundleRowLinker
     {
+        $stored = $this->createMock(StoredRows::class);
+        $stored->method('read')->willReturn($storedRows);
         return new BundleRowLinker(
             new ChosenSelectionsReader(),
             new BundleDescriptionReader(),
@@ -279,7 +288,7 @@ class RefusalTest extends TestCase
             $this->createMock(CatalogComponents::class),
             new CheckoutOptions(new Json()),
             new VirtualRows($this->createMock(ProductRepositoryInterface::class)),
-            $this->createMock(StoredRows::class),
+            $stored,
         );
     }
 
@@ -293,10 +302,11 @@ class RefusalTest extends TestCase
     /**
      * @param Item[] $items
      */
-    private function order(array $items): OrderInterface
+    private function order(array $items, ?int $entityId = null): OrderInterface
     {
         $order = $this->createMock(OrderInterface::class);
         $order->method('getItems')->willReturn($items);
+        $order->method('getEntityId')->willReturn($entityId);
         return $order;
     }
 }

@@ -60,7 +60,7 @@ class BundleRowLinker
             $onTheOrder[spl_object_id($item)] = true;
         }
         $grouped = $this->componentsByBundle($items, $onTheOrder);
-        $this->refuseNewRowsUnderStoredBundles($order, $items, $onTheOrder, $grouped);
+        $this->checkStoredRows($order, $items, $onTheOrder, $grouped);
         $baseToOrderRate = $this->baseToOrderRate($order);
         // Every bundle is placed before any is written, so a refusal leaves the whole order as it arrived.
         $writes = [];
@@ -180,17 +180,15 @@ class BundleRowLinker
     }
 
     /**
-     * Refuses a new row that names a stored bundle row by item id, through its `parent_item` copy or, without
-     * one, its `parent_item_id`, and that is not linked to a new bundle row of this order. Core would store it
-     * under the stored row without the selection attributes a component has, and the bundle row's options
-     * would not name it. A new row under any other stored row is left to core.
+     * Checks the new rows that name a stored row, and the stored rows of a bundle posted back, against the rows
+     * as they are stored, read in one query.
      *
      * @param Item[] $items
      * @param array<int, true> $onTheOrder the rows of the order, by `spl_object_id`
      * @param array<int, array{bundle: Item, components: Item[]}> $grouped the components being linked
-     * @throws BundleRefusedException when a new row names a stored bundle row
+     * @throws BundleRefusedException
      */
-    private function refuseNewRowsUnderStoredBundles(OrderInterface $order, array $items, array $onTheOrder, array $grouped): void
+    private function checkStoredRows(OrderInterface $order, array $items, array $onTheOrder, array $grouped): void
     {
         $linking = [];
         foreach ($grouped as ['components' => $components]) {
@@ -199,12 +197,16 @@ class BundleRowLinker
             }
         }
         $namingStoredRows = [];
+        $postedBack = [];
         foreach ($items as $item) {
-            if ((int) $item->getItemId() > 0 || isset($linking[spl_object_id($item)])) {
+            $namedParent = $item->getParentItem();
+            if ((int) $item->getItemId() > 0) {
+                if ($item->getProductType() === ProductType::TYPE_BUNDLE || $namedParent !== null || (int) $item->getParentItemId() > 0) {
+                    $postedBack[(int) $item->getItemId()] = $item;
+                }
                 continue;
             }
-            $namedParent = $item->getParentItem();
-            if ($namedParent !== null && isset($onTheOrder[spl_object_id($namedParent)])) {
+            if (isset($linking[spl_object_id($item)]) || ($namedParent !== null && isset($onTheOrder[spl_object_id($namedParent)]))) {
                 continue;
             }
             $parentId = $namedParent !== null ? (int) $namedParent->getItemId() : (int) $item->getParentItemId();
@@ -212,10 +214,26 @@ class BundleRowLinker
                 $namingStoredRows[] = [$item, $parentId];
             }
         }
-        if ($namingStoredRows === []) {
+        if ($namingStoredRows === [] && $postedBack === []) {
             return;
         }
-        $stored = $this->storedRows->read(array_column($namingStoredRows, 1));
+        $stored = $this->storedRows->read(array_merge(array_column($namingStoredRows, 1), array_keys($postedBack)));
+        $this->refuseNewRowsUnderStoredBundles($order, $namingStoredRows, $stored);
+        $this->refuseChangedChoices($postedBack, $stored);
+    }
+
+    /**
+     * Refuses a new row that names a stored bundle row by item id, through its `parent_item` copy or, without
+     * one, its `parent_item_id`, and that is not linked to a new bundle row of this order. Core would store it
+     * under the stored row without the selection attributes a component has, and the bundle row's options
+     * would not name it. A new row under any other stored row is left to core.
+     *
+     * @param array<int, array{0: Item, 1: int}> $namingStoredRows each new row with the item id it names
+     * @param array<int, array<string, mixed>> $stored the stored rows, by item id
+     * @throws BundleRefusedException when a new row names a stored bundle row
+     */
+    private function refuseNewRowsUnderStoredBundles(OrderInterface $order, array $namingStoredRows, array $stored): void
+    {
         foreach ($namingStoredRows as [$item, $parentId]) {
             $row = $stored[$parentId] ?? null;
             if ($row === null || $row['product_type'] !== ProductType::TYPE_BUNDLE) {
@@ -233,6 +251,51 @@ class BundleRowLinker
                 $item->getSku(),
                 (string) $parentId,
             ));
+        }
+    }
+
+    /**
+     * Refuses a stored bundle row posted back with another choice than it is stored with, and a stored
+     * component of a bundle posted back as another product. Core keeps the stored rows and their options, then
+     * merges the posted choice into the bundle row's buy request, so the buy request would name selections
+     * the components are not. A row that posts no choice, or whose stored buy request keeps none, is left as it
+     * is.
+     *
+     * @param array<int, Item> $postedBack the stored rows of the order, by item id
+     * @param array<int, array<string, mixed>> $stored the stored rows, by item id
+     * @throws BundleRefusedException when a stored row of a bundle sends another choice
+     */
+    private function refuseChangedChoices(array $postedBack, array $stored): void
+    {
+        foreach ($postedBack as $itemId => $item) {
+            $row = $stored[$itemId] ?? null;
+            if ($row === null) {
+                continue;
+            }
+            if ($row['product_type'] === ProductType::TYPE_BUNDLE) {
+                $posted = $this->chosenSelectionsReader->readPostedBack($item);
+                $sameQuantities = array_intersect_key($row['chosen_qty'], $posted['chosen_qty']) == $posted['chosen_qty'];
+                if ($posted['chosen'] !== [] && $row['chosen'] !== []
+                    && ($posted['chosen'] !== $row['chosen'] || !$sameQuantities)
+                ) {
+                    throw new BundleRefusedException(RefusalReason::ChoiceChanged, __(
+                        'The stored bundle row "%1" (item %2) sends other selections or option quantities than it is stored with. A stored bundle row keeps its choice.',
+                        $item->getSku(),
+                        (string) $itemId,
+                    ));
+                }
+                continue;
+            }
+            $productId = (int) $item->getProductId();
+            if ($row['parent_product_type'] === ProductType::TYPE_BUNDLE && $productId > 0 && $productId !== $row['product_id']) {
+                throw new BundleRefusedException(RefusalReason::ChoiceChanged, __(
+                    'The stored line "%1" (item %2) sends the product %3, and it is stored as the product %4. A stored line keeps its choice.',
+                    $item->getSku(),
+                    (string) $itemId,
+                    (string) $productId,
+                    (string) $row['product_id'],
+                ));
+            }
         }
     }
 

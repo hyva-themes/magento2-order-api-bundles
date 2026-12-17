@@ -128,6 +128,8 @@ They tell you how the bundle ships and refunds. They are read from the order, ne
 
 If you read an order and post it back with its item ids, it is left as it was stored. Rows that have an item id keep the options they were stored with.
 
+A stored bundle keeps what was chosen. Post its bundle row back with the `bundle_options` the read returned, or without any, and its components with the `product_id` they have. Other selections, another `option_qty` or a component posted back as another product are refused (see [When an order is refused](#when-an-order-is-refused)): Magento would keep the stored components and write the new choice into the bundle row's buy request, so the bundle row and its components would disagree.
+
 Magento itself gets this wrong before 2.4.9. An order posted back through the API lost the stored options of its rows: a bundle row kept only its buy request and its components kept nothing, so the order could no longer be shipped ([magento/magento2#38251](https://github.com/magento/magento2/issues/38251)).
 
 - **On Magento 2.4.9 and higher**, Magento fixes this itself and the module leaves it alone.
@@ -151,6 +153,7 @@ The module refuses an order with HTTP 400, and nothing is saved, when:
 6. **A quantity can't be used.** A bundle or a component is ordered in a quantity of 0 or less. A quantity per bundle isn't whole and the row has no `is_qty_decimal`, or it needs more than 4 decimals. Or, for an option with a single selection, the component's quantity per bundle differs from the row's `option_qty`.
 7. **The catalog can't place it** (only without a description). The catalog's bundle doesn't hold a chosen selection, or can't place a component.
 8. **A stated type is wrong** (only without a description). The bundle row sends a `bundle_price_type` other than `dynamic` or `fixed`, a `bundle_shipment_type` other than `together` or `separately`, or a type the catalog's bundle doesn't have.
+9. **A stored bundle is posted back with another choice.** A stored bundle row sends other selections or another `option_qty` in `bundle_options` than it is stored with, or a stored component is posted back as another product.
 
 A bundle with a full description is never refused because of the catalog.
 
@@ -198,6 +201,8 @@ This is the REST answer. Over SOAP, Magento renumbers a fault's numbered paramet
 | `line_not_a_catalog_selection` | The line "%1" is not one of the selections the bundle "%2" names. |
 | `price_type_differs_from_catalog` | The bundle "%1" states the price type "%2", and the catalog has "%3" for it. Send the whole description to link it as sold, or leave the types out. |
 | `shipment_type_differs_from_catalog` | The bundle "%1" states the shipment type "%2", and the catalog has "%3" for it. Send the whole description to link it as sold, or leave the types out. |
+| `choice_changed` | The stored bundle row "%1" (item %2) sends other selections or option quantities than it is stored with. A stored bundle row keeps its choice. |
+| `choice_changed` | The stored line "%1" (item %2) sends the product %3, and it is stored as the product %4. A stored line keeps its choice. |
 
 Version 0.1.0 sends the same sentences, with `parameters` as a plain list of the values and no `outcome` or `reason_code`.
 

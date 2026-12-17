@@ -22,6 +22,7 @@ enum RefusalReason: string
     case NoSelections = 'no_selections';
     case OptionChosenTwice = 'option_chosen_twice';
     case SelectionChosenTwice = 'selection_chosen_twice';
+    case ChoiceChanged = 'choice_changed';
 
     // The description
     case DescriptionIncomplete = 'description_incomplete';

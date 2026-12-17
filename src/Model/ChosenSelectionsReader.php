@@ -29,6 +29,49 @@ class ChosenSelectionsReader
     {
         $selectionsByOption = [];
         $statedQtyByOption = [];
+        foreach ($this->optionsSent($bundle) as $optionId => [$selectionIds, $statedQty]) {
+            $selectionsByOption[$optionId] = $selectionIds;
+            if (count($selectionIds) === 1 && $statedQty > 0) {
+                $statedQtyByOption[$optionId] = $statedQty;
+            }
+        }
+        if ($selectionsByOption === []) {
+            throw new BundleRefusedException(RefusalReason::NoSelections, __('The bundle "%1" names no selections.', $bundle->getSku()));
+        }
+        return new ChosenSelections($selectionsByOption, $statedQtyByOption);
+    }
+
+    /**
+     * What a stored bundle row posted back chooses, in the shape StoredRows reads the stored choice in.
+     *
+     * @return array{chosen: array<int, int[]>, chosen_qty: array<int, int>} the selection ids by option id,
+     *     sorted, and the `option_qty` of each option that sends one above 0; both empty where the row chooses
+     *     nothing
+     * @throws BundleRefusedException when the row names an option or a selection twice
+     */
+    public function readPostedBack(Item $bundle): array
+    {
+        $chosen = [];
+        $chosenQty = [];
+        foreach ($this->optionsSent($bundle) as $optionId => [$selectionIds, $statedQty]) {
+            sort($selectionIds);
+            $chosen[$optionId] = $selectionIds;
+            if ($statedQty > 0) {
+                $chosenQty[$optionId] = (int) $statedQty;
+            }
+        }
+        ksort($chosen);
+        return ['chosen' => $chosen, 'chosen_qty' => $chosenQty];
+    }
+
+    /**
+     * @return array<int, array{0: int[], 1: float}> the selection ids and the stated `option_qty` by option id,
+     *     in the order sent; an option without selections is left out
+     * @throws BundleRefusedException when the row names an option or a selection twice
+     */
+    private function optionsSent(Item $bundle): array
+    {
+        $options = [];
         $optionsSent = [];
         $selectionsSent = [];
         $chosenOptions = $bundle->getProductOption()?->getExtensionAttributes()?->getBundleOptions() ?? [];
@@ -54,18 +97,10 @@ class ChosenSelectionsReader
                 }
                 $selectionsSent[$selectionId] = true;
             }
-            if ($selectionIds === []) {
-                continue;
-            }
-            $selectionsByOption[$optionId] = $selectionIds;
-            $statedQty = (float) $chosenOption->getOptionQty();
-            if (count($selectionIds) === 1 && $statedQty > 0) {
-                $statedQtyByOption[$optionId] = $statedQty;
+            if ($selectionIds !== []) {
+                $options[$optionId] = [$selectionIds, (float) $chosenOption->getOptionQty()];
             }
         }
-        if ($selectionsByOption === []) {
-            throw new BundleRefusedException(RefusalReason::NoSelections, __('The bundle "%1" names no selections.', $bundle->getSku()));
-        }
-        return new ChosenSelections($selectionsByOption, $statedQtyByOption);
+        return $options;
     }
 }
