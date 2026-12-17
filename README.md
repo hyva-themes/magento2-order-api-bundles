@@ -53,12 +53,20 @@ Magento reserves or deducts stock when the checkout places an order. It does not
 
 [`hyva-themes/magento2-inventory-order-reservation`](https://github.com/hyva-themes/magento2-inventory-order-reservation) does, and Composer suggests it when you install this module. You can also use a module of your own.
 
-## Post a bundle
-
-Use Magento's own format. Send the bundle as one item, then each component as an item that names the bundle in `parent_item`:
+Installing it isn't enough: it only takes the stock of an order that asks for it. Send `reserve_stock: true` in the order's own `extension_attributes`, next to `items`:
 
 ```json
-{"entity": {"items": [
+{"entity": {"items": ["..."], "extension_attributes": {"reserve_stock": true}}}
+```
+
+Without it the order is saved and linked as a bundle, and no stock is taken. Magento refuses an extension attribute that no module declares, so check first that the store accepts `reserve_stock` and can register stock: `GET /V1/inventory/order-reservation` answers `ready`. That package's README explains the answer.
+
+## Post a bundle
+
+Use Magento's own format. Send the bundle as one item, then each component as an item that names the bundle in `parent_item`. The example asks the [stock](#stock) package to take the stock (`reserve_stock`); leave that out where the store doesn't have it:
+
+```json
+{"entity": {"extension_attributes": {"reserve_stock": true}, "items": [
   {"sku": "lighting-trio", "product_id": 170, "product_type": "bundle", "qty_ordered": 2, "price": 140,
    "product_option": {"extension_attributes": {"bundle_options": [
      {"option_id": 9, "option_selections": [9], "option_qty": 1},
@@ -81,7 +89,7 @@ The rules:
 - **Each component** comes after its bundle row and names it in `parent_item`, by the bundle's `sku`.
 - **Always send `product_type: "bundle"` in `parent_item`.** Without it Magento takes the parent for another kind of product. A typo in the sku then stores the component unlinked, where it should refuse the order.
 
-The `extension_attributes` in the example are optional. They are explained next.
+The `extension_attributes` on the items in the example are optional. They are explained next.
 
 ### Describe the bundle
 
@@ -230,6 +238,7 @@ GET /rest/V1/order-api/bundles
 - `version` is the package version Composer installed: `dev-main` for a branch install, `unknown` outside Composer.
 - `attributes` are the description attributes the store accepts.
 - `companion_ok` (from 0.1.1) says whether the store's stock registration can handle a linked bundle. It concerns `hyva-themes/magento2-inventory-order-reservation-msi` (module `Hyva_InventoryOrderReservationMsi`), the part of the [stock](#stock) package that works with Magento Inventory. Before 0.1.2 it reads the invoiced, canceled and refunded quantities of a bundle's components wrong, and can reserve the wrong stock for them. `companion_ok` is `true` when that module isn't enabled, or is at 0.1.2 or higher. It is `false` when it's older, or when its version can't be read (a branch install of a release before 0.1.2). It is always there, `true` or `false`. A 0.1.0 store doesn't send it.
+- `companion_ok: true` does not say that the store takes stock. A store without any stock registration answers `true` too, because nothing there reads a bundle wrong. Whether stock is taken depends on the stock package being installed and ready (its own `GET /V1/inventory/order-reservation` answers `ready`) and on the order sending `reserve_stock: true`.
 - The route needs the ACL resource `Hyva_OrderApiBundles::capabilities`. Grant it to the integration or role your client uses.
 
 ## For module developers: where it runs
