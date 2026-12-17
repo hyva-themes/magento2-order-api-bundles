@@ -33,40 +33,14 @@ class BundleTypesOnRead
                 continue;
             }
             $options = $item->getProductOptions() ?: [];
-            $priceType = $this->priceType($options['product_calculations'] ?? null);
+            $priceType = BundlePriceType::fromProductCalculations($options['product_calculations'] ?? null);
             if ($priceType !== null) {
                 $extension->setBundlePriceType($priceType->value);
             }
-            $shipmentType = $this->shipmentType($options['shipment_type'] ?? null);
+            $shipmentType = BundleShipmentType::fromShipmentType($options['shipment_type'] ?? null);
             if ($shipmentType !== null) {
                 $extension->setBundleShipmentType($shipmentType->value);
             }
         }
-    }
-
-    private function priceType(mixed $stored): ?BundlePriceType
-    {
-        if (!is_numeric($stored)) {
-            return null;
-        }
-        foreach (BundlePriceType::cases() as $type) {
-            if ($type->productCalculations() === (int) $stored) {
-                return $type;
-            }
-        }
-        return null;
-    }
-
-    private function shipmentType(mixed $stored): ?BundleShipmentType
-    {
-        if (!is_numeric($stored)) {
-            return null;
-        }
-        foreach (BundleShipmentType::cases() as $type) {
-            if ($type->shipmentType() === (int) $stored) {
-                return $type;
-            }
-        }
-        return null;
     }
 }

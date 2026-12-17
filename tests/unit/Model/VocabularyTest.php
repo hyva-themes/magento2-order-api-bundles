@@ -56,4 +56,19 @@ class VocabularyTest extends TestCase
         self::assertSame(0, BundleShipmentType::Together->shipmentType());
         self::assertSame(1, BundleShipmentType::Separately->shipmentType());
     }
+
+    #[Test]
+    public function eachTypeIsFoundBackFromWhatMagentoStoresAndTheProductSays(): void
+    {
+        self::assertSame(
+            [BundlePriceType::Dynamic, BundlePriceType::Fixed, null, null],
+            array_map([BundlePriceType::class, 'fromProductCalculations'], [0, '1', 2, null]),
+        );
+        self::assertSame(
+            [BundleShipmentType::Together, BundleShipmentType::Separately, null, null],
+            array_map([BundleShipmentType::class, 'fromShipmentType'], ['0', 1, 2, '']),
+        );
+        self::assertSame([BundlePriceType::Dynamic, BundlePriceType::Fixed], [BundlePriceType::ofProduct(null), BundlePriceType::ofProduct('1')]);
+        self::assertSame([BundleShipmentType::Together, BundleShipmentType::Separately], [BundleShipmentType::ofProduct(null), BundleShipmentType::ofProduct('1')]);
+    }
 }

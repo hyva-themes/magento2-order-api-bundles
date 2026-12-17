@@ -91,17 +91,18 @@ class BundleRowLinker
         $description = $this->descriptionReader->read($bundle, $components);
         if ($description !== null) {
             $linked = $this->describedComponents->place($bundle, $components, $description, $chosen);
-            $writeVirtual = $this->virtualRows->read($bundle, $components);
-            return function () use ($bundle, $linked, $description, $chosen, $writeVirtual): void {
-                $this->checkoutOptions->write($bundle, $linked, $description->priceType, $description->shipmentType, $chosen);
-                $writeVirtual();
-            };
+            $priceType = $description->priceType;
+            $shipmentType = $description->shipmentType;
+        } else {
+            $match = $this->catalogComponents->place($bundle, $components, $chosen, $baseToOrderRate, $storeId);
+            $this->descriptionReader->refuseOtherTypes($bundle, $match->priceType, $match->shipmentType);
+            $linked = $match->components;
+            $priceType = $match->priceType;
+            $shipmentType = $match->shipmentType;
         }
-        $match = $this->catalogComponents->place($bundle, $components, $chosen, $baseToOrderRate, $storeId);
-        $this->descriptionReader->refuseOtherTypes($bundle, $match->priceType, $match->shipmentType);
         $writeVirtual = $this->virtualRows->read($bundle, $components);
-        return function () use ($bundle, $match, $chosen, $writeVirtual): void {
-            $this->checkoutOptions->write($bundle, $match->components, $match->priceType, $match->shipmentType, $chosen);
+        return function () use ($bundle, $linked, $priceType, $shipmentType, $chosen, $writeVirtual): void {
+            $this->checkoutOptions->write($bundle, $linked, $priceType, $shipmentType, $chosen);
             $writeVirtual();
         };
     }
@@ -120,7 +121,7 @@ class BundleRowLinker
     {
         $storedIds = [];
         foreach ($items as $item) {
-            if ((int) $item->getItemId() > 0) {
+            if ($this->isStoredRow($item)) {
                 $storedIds[(int) $item->getItemId()] = true;
             }
         }
@@ -133,13 +134,13 @@ class BundleRowLinker
         foreach ($items as $item) {
             $namedParent = $item->getParentItem();
             if ($namedParent === null) {
-                $isStoredRow = (int) $item->getItemId() > 0;
+                $isStoredRow = $this->isStoredRow($item);
                 if ($item->getProductType() === ProductType::TYPE_BUNDLE && ($isStoredRow || !isset($linkedAlready[spl_object_id($item)]))) {
                     $bundleBySku[(string) $item->getSku()] = $isStoredRow ? null : $item;
                 }
                 continue;
             }
-            if (isset($onTheOrder[spl_object_id($namedParent)]) || $this->isStored($item, $namedParent, $storedIds)) {
+            if (isset($onTheOrder[spl_object_id($namedParent)]) || $this->isLeftAsStored($item, $namedParent, $storedIds)) {
                 continue;
             }
             $bundle = $bundleBySku[(string) $namedParent->getSku()] ?? null;
@@ -175,10 +176,17 @@ class BundleRowLinker
      *
      * @param array<int, true> $storedIds the item ids of the rows on this order
      */
-    private function isStored(Item $component, Item $namedParent, array $storedIds): bool
+    private function isLeftAsStored(Item $component, Item $namedParent, array $storedIds): bool
     {
-        return (int) $component->getItemId() > 0
-            || isset($storedIds[(int) $namedParent->getItemId()]);
+        return $this->isStoredRow($component) || isset($storedIds[(int) $namedParent->getItemId()]);
+    }
+
+    /**
+     * A row with an item id is stored: the database holds it.
+     */
+    private function isStoredRow(Item $row): bool
+    {
+        return (int) $row->getItemId() > 0;
     }
 
     /**
@@ -202,7 +210,7 @@ class BundleRowLinker
         $postedBack = [];
         foreach ($items as $item) {
             $namedParent = $item->getParentItem();
-            if ((int) $item->getItemId() > 0) {
+            if ($this->isStoredRow($item)) {
                 if ($item->getProductType() === ProductType::TYPE_BUNDLE || $namedParent !== null || (int) $item->getParentItemId() > 0) {
                     $postedBack[(int) $item->getItemId()] = $item;
                 }

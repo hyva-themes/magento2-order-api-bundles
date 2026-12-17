@@ -10,11 +10,9 @@ declare(strict_types=1);
 namespace Hyva\OrderApiBundles\Model;
 
 use Hyva\OrderApiBundles\Exception\BundleRefusedException;
-use Magento\Bundle\Model\Product\Price;
 use Magento\Bundle\Model\Product\Type as BundleType;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product;
-use Magento\Catalog\Model\Product\Type\AbstractType;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Sales\Model\Order\Item;
 
@@ -57,7 +55,7 @@ class CatalogComponents
         $product = $this->bundleProduct($bundle, $storeId);
         /** @var BundleType $type */
         $type = $product->getTypeInstance();
-        $priceType = (int) $product->getPriceType() === Price::PRICE_TYPE_FIXED ? BundlePriceType::Fixed : BundlePriceType::Dynamic;
+        $priceType = BundlePriceType::ofProduct($product->getPriceType());
         $options = $type->getOptionsByIds($chosen->optionIds(), $product);
         $selections = $type->getSelectionsByIds($chosen->selectionIds(), $product)->getItems();
         $this->refuseUnknownSelections($bundle, $chosen->selectionIds(), $selections);
@@ -94,14 +92,14 @@ class CatalogComponents
                 ? (float) $component->getPrice()
                 : (float) $product->getPriceModel()->getSelectionFinalTotalPrice($product, $selection, 0, 1);
             $linked[] = new LinkedComponent(
-                $component,
-                $optionId,
-                (string) ($option?->getTitle() ?: $option?->getDefaultTitle()),
-                (int) $selection->getSelectionId(),
-                (string) $selection->getName(),
-                $unitPrice,
-                $priceType === BundlePriceType::Dynamic ? $unitPrice : $unitPrice * $baseToOrderRate,
-                $this->quantities->perBundle($bundle, $component),
+                item: $component,
+                optionId: $optionId,
+                optionTitle: (string) ($option?->getTitle() ?: $option?->getDefaultTitle()),
+                selectionId: (int) $selection->getSelectionId(),
+                selectionTitle: (string) $selection->getName(),
+                unitPrice: $unitPrice,
+                listedUnitPrice: $priceType === BundlePriceType::Dynamic ? $unitPrice : $unitPrice * $baseToOrderRate,
+                qtyPerBundle: $this->quantities->perBundle($bundle, $component),
             );
         }
         if ($unmatched !== []) {
@@ -111,13 +109,7 @@ class CatalogComponents
                 $bundle->getSku(),
             ));
         }
-        return new CatalogMatch(
-            $linked,
-            $priceType,
-            (int) $product->getShipmentType() === AbstractType::SHIPMENT_SEPARATELY
-                ? BundleShipmentType::Separately
-                : BundleShipmentType::Together,
-        );
+        return new CatalogMatch($linked, $priceType, BundleShipmentType::ofProduct($product->getShipmentType()));
     }
 
     /**
