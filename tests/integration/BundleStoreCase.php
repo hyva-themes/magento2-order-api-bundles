@@ -13,6 +13,7 @@ use Hyva\OrderApiBundles\Model\BundleRowLinker;
 use Magento\Bundle\Api\ProductOptionRepositoryInterface;
 use Magento\BundleGraphQl\Model\Resolver\Order\Item\BundleOptions as OrderHistoryBundleOptions;
 use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\CatalogInventory\Model\Indexer\Stock\Processor as StockIndexProcessor;
 use Magento\CatalogInventory\Model\StockRegistryStorage;
 use Magento\Framework\Api\SearchCriteriaInterface;
 use Magento\Framework\App\ResourceConnection;
@@ -22,7 +23,8 @@ use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\Webapi\ServiceInputProcessor;
-use Magento\InventoryIndexer\Model\StockIndexTableNameResolverInterface;
+use Magento\InventoryIndexer\Indexer\SourceItem\Strategy\Sync as SourceItemSyncIndexer;
+use Magento\InventoryIndexer\Model\GetStockItemData\CacheStorage as StockItemDataCache;
 use Magento\Quote\Api\CartRepositoryInterface;
 use Magento\Quote\Model\QuoteFactory;
 use Magento\Quote\Model\QuoteManagement;
@@ -84,9 +86,6 @@ abstract class BundleStoreCase extends TestCase
     protected array $sourceBefore = [];
     /** @var array<string, float> sku => stock item quantity before the test */
     protected array $legacyBefore = [];
-    protected ?string $stockIndexTable = null;
-    /** @var array<string, array{quantity: string, is_salable: string}> sku => the stock index row before the test */
-    protected array $indexBefore = [];
     /** @var int[] */
     protected array $orderIds = [];
     /** @var string[] what a case found different from what it expected */
@@ -751,26 +750,20 @@ abstract class BundleStoreCase extends TestCase
         $this->putStockBack();
         $this->sourceBefore = [];
         $this->legacyBefore = [];
-        $this->indexBefore = [];
         $this->bundle = $this->readBundle($sku, $terms);
         $this->putStockAtStart();
     }
     // ---- the components' stock: set for the test, put back after it
 
+    /**
+     * Sets the components' stock for the test, then brings the stock indexes up to date for them, so the
+     * checkout reads the stock the test set whatever mode the store's indexers are in.
+     */
     protected function putStockAtStart(): void
     {
         $connection = $this->connection();
         if ($this->inventoryInstalled()) {
             $this->sourceCode = $this->sourceHoldingEveryComponent();
-            // A shipment or a return inside a case rewrites the stock's index rows of the components;
-            // the store's indexer may be on schedule and not running, so they are put back too.
-            $this->stockIndexTable = $this->stockIndexTable();
-            if ($this->stockIndexTable !== null) {
-                $this->indexBefore = $connection->fetchAssoc(
-                    $connection->select()->from($this->stockIndexTable, ['sku', 'quantity', 'is_salable'])
-                        ->where('sku IN (?)', array_column($this->bundle['components'], 'sku'))
-                );
-            }
         }
         foreach ($this->bundle['components'] as $component) {
             $sku = $component['sku'];
@@ -793,8 +786,13 @@ abstract class BundleStoreCase extends TestCase
                 $this->writeLegacyQty((int) $component['product_id'], self::STOCK_BEFORE);
             }
         }
+        $this->reindexStock();
     }
 
+    /**
+     * Puts the components' stock back as it was before the test, removes the reservations of the test's
+     * orders, and brings the stock indexes up to date for them again.
+     */
     protected function putStockBack(): void
     {
         $connection = $this->connection();
@@ -819,33 +817,51 @@ abstract class BundleStoreCase extends TestCase
                 $this->writeLegacyQty((int) $component['product_id'], $this->legacyBefore[$sku]);
             }
         }
-        foreach ($this->indexBefore as $sku => $row) {
-            $connection->update(
-                $this->stockIndexTable,
-                ['quantity' => $row['quantity'], 'is_salable' => $row['is_salable']],
-                ['sku = ?' => $sku],
-            );
+        if (isset($this->bundle['components'])) {
+            $this->reindexStock();
         }
     }
 
     /**
-     * The index table of the website's stock; null where it is a view (the default stock), which
-     * follows the stock items and holds nothing of its own.
+     * Brings the stock indexes up to date for the bundle and its components, as the checkout reads them.
+     *
+     * The stock is written straight to its tables, which no indexer sees. The legacy stock index is rebuilt for
+     * the products whatever its mode. With Magento Inventory, the website's stock index is rebuilt for the
+     * components' skus right away, also where the store's indexers are on schedule or its strategy is to queue
+     * the work; that rebuild writes the bundle's row too.
      */
-    protected function stockIndexTable(): ?string
+    protected function reindexStock(): void
     {
+        $productIds = array_map('intval', array_column($this->bundle['components'], 'product_id'));
+        $productIds[] = (int) $this->bundle['product_id'];
+        self::$objectManager->get(StockIndexProcessor::class)->reindexList($productIds, true);
+        if (!$this->inventoryInstalled()) {
+            return;
+        }
         $connection = $this->connection();
-        $stockId = (int) $connection->fetchOne(
-            $connection->select()->from($this->table('inventory_stock_sales_channel'), ['stock_id'])
-                ->where('type = ?', 'website')->where('code = ?', self::WEBSITE_CODE)
+        $sourceItemIds = $connection->fetchCol(
+            $connection->select()->from($this->table('inventory_source_item'), ['source_item_id'])
+                ->where('sku IN (?)', array_column($this->bundle['components'], 'sku'))
         );
-        $table = self::$objectManager->get(StockIndexTableNameResolverInterface::class)
-            ->execute($stockId);
-        $type = $connection->fetchOne(
-            'SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
-            [$table],
-        );
-        return $type === 'BASE TABLE' ? $table : null;
+        if ($sourceItemIds !== []) {
+            self::$objectManager->get(SourceItemSyncIndexer::class)->executeList(array_map('intval', $sourceItemIds));
+        }
+        $this->forgetStockReads();
+    }
+
+    /**
+     * Magento Inventory keeps the stock rows it read for the length of the process; a REST client's next call is
+     * a new process, so they are forgotten after the index is rebuilt.
+     */
+    protected function forgetStockReads(): void
+    {
+        if (!class_exists(StockItemDataCache::class)) {
+            return;
+        }
+        $cache = self::$objectManager->get(StockItemDataCache::class);
+        foreach ([...array_column($this->bundle['components'], 'sku'), $this->bundle['sku']] as $sku) {
+            $cache->delete((string) $sku, null);
+        }
     }
 
     protected function writeLegacyQty(int $productId, float $qty): void
