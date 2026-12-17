@@ -145,7 +145,7 @@ abstract class BundleStoreCase extends TestCase
     }
 
     /**
-     * The order as the webapi hands it to the repository, parent_item copies and all.
+     * The order as the web API hands it to the repository, parent_item copies and all.
      *
      * @param array<string, mixed> $payload
      */
@@ -594,7 +594,7 @@ abstract class BundleStoreCase extends TestCase
     }
 
     /**
-     * @return array<string, array<string, mixed>> the order's item rows by sku, for an order with each sku once
+     * @return array<string, array<string, mixed>> the order's item rows by SKU, for an order with each SKU once
      */
     protected function rows(int $orderId): array
     {

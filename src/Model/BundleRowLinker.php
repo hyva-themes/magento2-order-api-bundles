@@ -19,7 +19,7 @@ use Magento\Sales\Model\Order\Item;
  * Links the components of a bundle posted through the order API to their bundle
  * row, so the order is stored the way the checkout stores one.
  *
- * Magento's webapi turns a component's `parent_item` into a copy that is not on
+ * Magento's web API turns a component's `parent_item` into a copy that is not on
  * the order, and core then saves the component with no parent. A row needs
  * linking exactly when its `parent_item` is such a copy and the row is not
  * stored: it has no item id, and the copy names no row of this order by item
@@ -28,7 +28,7 @@ use Magento\Sales\Model\Order\Item;
  * back with its item ids, a checkout order, and an order already linked by an
  * earlier attempt at the same save are left as they are. So are the child of
  * a configurable and a bundle row no component names. A new row that names a
- * stored bundle row is refused, whether by sku, by the item id its copy
+ * stored bundle row is refused, whether by SKU, by the item id its copy
  * carries or by its `parent_item_id`.
  *
  * A bundle whose rows carry a description is linked from it alone; one that
@@ -109,13 +109,13 @@ class BundleRowLinker
 
     /**
      * The components that need linking, under the bundle row each names: the nearest bundle row before it
-     * with the sku its `parent_item` carries.
+     * with the SKU its `parent_item` carries.
      *
      * @param Item[] $items
      * @param array<int, true> $onTheOrder the rows of the order, by `spl_object_id`
      * @return array<int, array{bundle: Item, components: Item[]}> by `spl_object_id` of the bundle row
      * @throws BundleRefusedException when a component names a bundle that is not on the order before it, or names
-     *     a stored one by sku
+     *     a stored one by SKU
      */
     private function componentsByBundle(array $items, array $onTheOrder): array
     {
@@ -126,9 +126,9 @@ class BundleRowLinker
             }
         }
         $linkedAlready = $this->rowsSomeRowPointsAt($items, $onTheOrder);
-        // A new component that names a stored bundle row by sku is refused: linking it would rewrite the options
+        // A new component that names a stored bundle row by SKU is refused: linking it would rewrite the options
         // the bundle row was stored with. That holds whether or not stored rows point at the bundle row.
-        // The nearest bundle row so far by sku; null where that row is stored.
+        // The nearest bundle row so far by SKU; null where that row is stored.
         $bundleBySku = [];
         $grouped = [];
         foreach ($items as $item) {
@@ -150,7 +150,7 @@ class BundleRowLinker
                 }
                 if (array_key_exists((string) $namedParent->getSku(), $bundleBySku)) {
                     throw new BundleRefusedException(RefusalReason::BundleRowStored, __(
-                        'The line "%1" names the bundle "%2" by sku, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row.',
+                        'The line "%1" names the bundle "%2" by SKU, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row.',
                         $item->getSku(),
                         $namedParent->getSku(),
                     ));

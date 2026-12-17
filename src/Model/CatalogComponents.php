@@ -139,14 +139,14 @@ class CatalogComponents
     private function refuseUnknownSelections(Item $bundle, array $selectionIds, array $selections): void
     {
         $known = array_map(static fn (Product $selection): int => (int) $selection->getSelectionId(), $selections);
-        $unknown = array_diff($selectionIds, $known);
-        if ($unknown !== []) {
-            throw new BundleRefusedException(RefusalReason::CatalogSelectionNotFound, __(
-                'The bundle "%1" names the selection %2, which the catalog does not hold for it.',
-                $bundle->getSku(),
-                implode(', ', $unknown),
-            ));
+        $unknown = array_values(array_diff($selectionIds, $known));
+        if ($unknown === []) {
+            return;
         }
+        $phrase = count($unknown) === 1
+            ? __('The bundle "%1" names the selection %2, which the catalog does not hold for it.', $bundle->getSku(), $unknown[0])
+            : __('The bundle "%1" names the selections %2, which the catalog does not hold for it.', $bundle->getSku(), implode(', ', $unknown));
+        throw new BundleRefusedException(RefusalReason::CatalogSelectionNotFound, $phrase);
     }
 
     /**

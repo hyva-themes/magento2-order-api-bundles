@@ -87,7 +87,7 @@ The rules:
 
 - **The bundle row** has `product_type: "bundle"` and lists the chosen options in `product_option.extension_attributes.bundle_options`.
 - **Each component** comes after its bundle row and names it in `parent_item`, by the bundle's `sku`.
-- **Always send `product_type: "bundle"` in `parent_item`.** Without it Magento takes the parent for another kind of product. A typo in the sku then stores the component unlinked, where it should refuse the order.
+- **Always send `product_type: "bundle"` in `parent_item`.** Without it Magento takes the parent for another kind of product. A typo in the SKU then stores the component unlinked, where it should refuse the order.
 
 The `extension_attributes` on the items in the example are optional. They are explained next.
 
@@ -153,7 +153,7 @@ If you post what you read as a *new* order, without item ids, the bundle row car
 
 The module refuses an order with HTTP 400, and nothing is saved, when:
 
-1. **A component names a bundle that isn't there, or a stored one.** No bundle row with that sku comes before it, or the nearest one is already stored. Or a new row names a stored bundle row by item id, in `parent_item.item_id` or in `parent_item_id`: a stored bundle row takes no new component, and one of another order is not on this order.
+1. **A component names a bundle that isn't there, or a stored one.** No bundle row with that SKU comes before it, or the nearest one is already stored. Or a new row names a stored bundle row by item id, in `parent_item.item_id` or in `parent_item_id`: a stored bundle row takes no new component, and one of another order is not on this order.
 2. **A bundle row chooses nothing.** A component names it, but its `bundle_options` hold no selections.
 3. **A bundle row names an option or a selection twice.** Its `bundle_options` send the same `option_id` in two entries, the same selection twice under one option, or one selection under two options.
 4. **The description is incomplete.** The message says what is missing on which row.
@@ -185,7 +185,7 @@ This is the REST answer. Over SOAP, Magento renumbers a fault's numbered paramet
 |---|---|
 | `bundle_not_on_order` | The line "%1" names the bundle "%2", which is not on the order before it. |
 | `bundle_not_on_order` | The line "%1" names the stored bundle row %2, which is not on this order. |
-| `bundle_row_stored` | The line "%1" names the bundle "%2" by sku, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row. |
+| `bundle_row_stored` | The line "%1" names the bundle "%2" by SKU, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row. |
 | `bundle_row_stored` | The line "%1" names the bundle row %2 by item id, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row. |
 | `no_selections` | The bundle "%1" names no selections. |
 | `option_chosen_twice` | The bundle "%1" sends option %2 twice in bundle_options. Send each option once. |
@@ -197,6 +197,7 @@ This is the REST answer. Over SOAP, Magento renumbers a fault's numbered paramet
 | `selection_not_chosen` | The line "%1" names selection %2 under option %3, which the bundle "%4" does not choose. |
 | `selection_named_twice` | Two lines of the bundle "%1" name selection %2. |
 | `chosen_selection_not_sold` | The bundle "%1" chooses selection %2, and no line of it sells it. |
+| `chosen_selection_not_sold` | The bundle "%1" chooses the selections %2, and no line of it sells them. |
 | `qty_differs_from_option_qty` | The line "%1" sells %2 per bundle, and the bundle "%3" states %4. |
 | `bundle_qty_not_positive` | The bundle "%1" is ordered in quantity %2. |
 | `line_qty_not_positive` | The line "%1" of the bundle "%2" is ordered in quantity %3. |
@@ -204,6 +205,7 @@ This is the REST answer. Over SOAP, Magento renumbers a fault's numbered paramet
 | `qty_per_bundle_not_whole` | The line "%1" sells %2 per bundle of "%3". Send a whole number per bundle, or set is_qty_decimal on the line. |
 | `catalog_bundle_not_found` | The line "%1" names no bundle the catalog holds. Describe the bundle to place it without the catalog. |
 | `catalog_selection_not_found` | The bundle "%1" names the selection %2, which the catalog does not hold for it. |
+| `catalog_selection_not_found` | The bundle "%1" names the selections %2, which the catalog does not hold for it. |
 | `catalog_selection_under_other_option` | The bundle "%1" names the selection "%2" under an option it does not belong to. |
 | `catalog_selection_not_sold` | The bundle "%1" names the selection "%2", and no line of it sells that product in that quantity. |
 | `line_not_a_catalog_selection` | The line "%1" is not one of the selections the bundle "%2" names. |
@@ -212,7 +214,7 @@ This is the REST answer. Over SOAP, Magento renumbers a fault's numbered paramet
 | `choice_changed` | The stored bundle row "%1" (item %2) sends other selections or option quantities than it is stored with. A stored bundle row keeps its choice. |
 | `choice_changed` | The stored line "%1" (item %2) sends the product %3, and it is stored as the product %4. A stored line keeps its choice. |
 
-Version 0.1.0 sends the same sentences, with `parameters` as a plain list of the values and no `outcome` or `reason_code`.
+Version 0.1.0 sends its sentences with `parameters` as a plain list of the values, and no `outcome` or `reason_code`.
 
 ## What the module leaves alone
 
@@ -277,14 +279,14 @@ With DDEV, from the store root: `ddev exec "cd <path to this package> && php php
 What they do:
 
 - They post orders through Magento's own request handling and the order repository, then invoice, ship, refund and cancel them through the services behind the REST routes.
-- They sell the catalog's `bundle-lighting-trio` and a fixed-price bundle (`bundle-nook-corner`, or the sku in `BUNDLE_FIXED_SKU`). The fixed-price case is skipped when the catalog has none.
+- They sell the catalog's `bundle-lighting-trio` and a fixed-price bundle (`bundle-nook-corner`, or the SKU in `BUNDLE_FIXED_SKU`). The fixed-price case is skipped when the catalog has none.
 - They set the stock of the components to 10 for each test and put it back after.
 - The orders stay in the store, under `bundle-order-proof@example.com`.
 
 What they need:
 
 - `hyva-themes/magento2-inventory-order-reservation` in the store (`require-dev` in `composer.json`), because every order they post asks it to reserve stock. Without it the tests are skipped.
-- Components that can be sold. Reservations that other orders still hold on these skus count against the 10.
+- Components that can be sold. Reservations that other orders still hold on these SKUs count against the 10.
 
 ## License
 

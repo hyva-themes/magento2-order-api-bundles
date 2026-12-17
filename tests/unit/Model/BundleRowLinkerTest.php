@@ -581,7 +581,7 @@ class BundleRowLinkerTest extends TestCase
         $extra = Rows::component('lamp-spare', 44, 2, 30, 'trio');
 
         self::assertSame(
-            'The line "lamp-spare" names the bundle "trio" by sku, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row.',
+            'The line "lamp-spare" names the bundle "trio" by SKU, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row.',
             $this->refusal([...$rows, $extra]),
         );
         self::assertNull($rows[0]->getProductOptions());
@@ -592,7 +592,7 @@ class BundleRowLinkerTest extends TestCase
     public function aNewComponentIsNotAddedToAStoredBundleRowItsStoredComponentsPointAt(): void
     {
         // loaded from the database, the stored component points at the bundle row on the order; the new
-        // component names it by sku through a copy, as the webapi builds one
+        // component names it by SKU through a copy, as the web API builds one
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
         $bundle->setData('item_id', 500);
         $lamp = Rows::item(['item_id' => 501, 'sku' => 'lamp', 'product_id' => 40, 'qty_ordered' => 2]);
@@ -600,7 +600,7 @@ class BundleRowLinkerTest extends TestCase
         $extra = Rows::component('lamp-spare', 44, 2, 30, 'trio');
 
         self::assertSame(
-            'The line "lamp-spare" names the bundle "trio" by sku, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row.',
+            'The line "lamp-spare" names the bundle "trio" by SKU, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row.',
             $this->refusal([$bundle, $lamp, $extra]),
         );
         self::assertNull($bundle->getProductOptions());
@@ -737,6 +737,18 @@ class BundleRowLinkerTest extends TestCase
 
         self::assertSame(
             'The bundle "trio" chooses selection 11, and no line of it sells it.',
+            $this->refusal([$bundle, $lamp]),
+        );
+    }
+
+    #[Test]
+    public function chosenSelectionsNoLineSellsAreRefusedTogether(): void
+    {
+        $bundle = Rows::bundle('trio', 170, 2, self::CHOSEN, Rows::bundleDescription());
+        $lamp = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 9, 100));
+
+        self::assertSame(
+            'The bundle "trio" chooses the selections 10, 11, and no line of it sells them.',
             $this->refusal([$bundle, $lamp]),
         );
     }
@@ -973,11 +985,11 @@ class BundleRowLinkerTest extends TestCase
         self::assertNull($first->getIsVirtual());
     }
 
-    // A stored web order as GET /V1/orders/:id returns it and the webapi deserializes it when it is posted
+    // A stored web order as GET /V1/orders/:id returns it and the web API deserializes it when it is posted
     // back: every row carries its item id, each component its parent_item_id and a separate parent_item
     // object with the bundle row's id, the bundle row its chosen selections and the two types the read
     // returns, and no component carries a description. No row carries product options: they are not on the
-    // order item's interface, so the webapi takes none.
+    // order item's interface, so the web API takes none.
     private function readBack(): array
     {
         $bundle = Rows::bundle('trio', 170, 2, self::CHOSEN, Rows::bundleDescription());

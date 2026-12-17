@@ -111,6 +111,18 @@ class CatalogComponentsTest extends TestCase
     }
 
     #[Test]
+    public function selectionsTheCatalogDoesNotHoldAreRefusedTogether(): void
+    {
+        $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1], [10, [10], 1], [12, [12], 1]]);
+        $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
+
+        self::assertSame(
+            'The bundle "trio" names the selections 10, 12, which the catalog does not hold for it.',
+            $this->refusal(fn () => $this->catalog()->place($bundle, [$lamp], $this->chosen($bundle), 1.0, 1)),
+        );
+    }
+
+    #[Test]
     public function selectionsChosenUnderEachOthersOptionsAreRefused(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [11], 1], [11, [9], 1]]);

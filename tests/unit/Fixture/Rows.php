@@ -12,9 +12,9 @@ namespace Hyva\OrderApiBundles\Test\Unit\Fixture;
 use Magento\Sales\Model\Order\Item;
 
 /**
- * Order rows as the webapi hands them to the repository: real order items,
+ * Order rows as the web API hands them to the repository: real order items,
  * built without the constructor Magento injects, holding only data. A component's
- * `parent_item` is a copy that is not on the order, the way the webapi
+ * `parent_item` is a copy that is not on the order, the way the web API
  * deserializes it.
  */
 class Rows

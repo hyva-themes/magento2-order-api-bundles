@@ -65,13 +65,12 @@ class DescribedComponents
                 qtyPerBundle: $qtyPerBundle,
             );
         }
-        $unsold = array_diff($chosen->selectionIds(), array_keys($claimed));
+        $unsold = array_values(array_diff($chosen->selectionIds(), array_keys($claimed)));
         if ($unsold !== []) {
-            throw new BundleRefusedException(RefusalReason::ChosenSelectionNotSold, __(
-                'The bundle "%1" chooses selection %2, and no line of it sells it.',
-                $bundle->getSku(),
-                implode(', ', $unsold),
-            ));
+            $phrase = count($unsold) === 1
+                ? __('The bundle "%1" chooses selection %2, and no line of it sells it.', $bundle->getSku(), $unsold[0])
+                : __('The bundle "%1" chooses the selections %2, and no line of it sells them.', $bundle->getSku(), implode(', ', $unsold));
+            throw new BundleRefusedException(RefusalReason::ChosenSelectionNotSold, $phrase);
         }
         return $linked;
     }
