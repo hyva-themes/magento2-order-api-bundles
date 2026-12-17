@@ -43,6 +43,18 @@ class ChosenSelectionsReaderTest extends TestCase
     }
 
     #[Test]
+    public function aStoredRowIsReadAsTheOrderReadGivesItBackWithEmptyValuesLeftOut(): void
+    {
+        // as Magento's bundle option processor rebuilds a checkout row's choice from its stored buy request:
+        // ids as strings, an empty value beside a selection, an option of empty values only
+        $posted = (new ChosenSelectionsReader())->readPostedBack(
+            Rows::bundle('trio', 170, 2, [[12, ['14', '', '13'], 1], [9, ['9'], 2], [10, ['', ''], 1]]),
+        );
+
+        self::assertSame(['chosen' => [9 => [9], 12 => [13, 14]], 'chosen_qty' => [12 => 1, 9 => 2]], $posted);
+    }
+
+    #[Test]
     #[DataProvider('choicesThatNameAThingTwice')]
     public function aChoiceThatNamesAnOptionOrASelectionTwiceIsRefused(array $chosen, string $reasonCode, string $refusal): void
     {

@@ -54,6 +54,11 @@ class ChosenSelectionsReader
         $chosen = [];
         $chosenQty = [];
         foreach ($this->optionsSent($bundle) as $optionId => [$selectionIds, $statedQty]) {
+            // An empty value names no selection, as the stored buy request reads it
+            $selectionIds = array_values(array_filter($selectionIds, static fn (int $selectionId): bool => $selectionId > 0));
+            if ($selectionIds === []) {
+                continue;
+            }
             sort($selectionIds);
             $chosen[$optionId] = $selectionIds;
             if ($statedQty > 0) {
@@ -85,9 +90,10 @@ class ChosenSelectionsReader
                 ));
             }
             $optionsSent[$optionId] = true;
-            $selectionIds = array_map('intval', $chosenOption->getOptionSelections() ?? []);
-            foreach ($selectionIds as $selectionId) {
-                if (isset($selectionsSent[$selectionId])) {
+            $sent = array_map('intval', $chosenOption->getOptionSelections() ?? []);
+            foreach ($sent as $selectionId) {
+                // An empty value names no selection, so it is never one sent twice
+                if ($selectionId > 0 && isset($selectionsSent[$selectionId])) {
                     throw new BundleRefusedException(RefusalReason::SelectionChosenTwice, __(
                         'The bundle "%1" chooses selection %2 twice in bundle_options. Send each selection once,'
                         . ' under its own option.',
@@ -97,6 +103,7 @@ class ChosenSelectionsReader
                 }
                 $selectionsSent[$selectionId] = true;
             }
+            $selectionIds = array_values(array_unique($sent));
             if ($selectionIds !== []) {
                 $options[$optionId] = [$selectionIds, (float) $chosenOption->getOptionQty()];
             }
