@@ -118,6 +118,35 @@ class BundleRowLinkerTest extends BundleOrderTestCase
     }
 
     #[Test]
+    public function theBuyRequestNamesTheQuantityPerBundleOfEachOptionWithOneSelection(): void
+    {
+        // no option_qty posted; option 12 has two selections
+        $bundle = Rows::bundle('trio', 170, 2, [[9, [9]], [11, [11]], [12, [121, 122]]], Rows::bundleDescription());
+        $lamp = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 9, 100));
+        $sconces = Rows::component('sconce', 62, 6, 20, 'trio', Rows::componentDescription(11, 11, 20));
+        $first = Rows::component('bulb-a', 70, 2, 5, 'trio', Rows::componentDescription(12, 121, 5));
+        $second = Rows::component('bulb-b', 71, 4, 5, 'trio', Rows::componentDescription(12, 122, 5));
+
+        $this->linker($this->catalogNeverAsked())->link($this->order([$bundle, $lamp, $sconces, $first, $second]));
+
+        self::assertSame([9 => 1.0, 11 => 3.0], $sconces->getProductOptions()['info_buyRequest']['bundle_option_qty']);
+        self::assertSame([9 => 1.0, 11 => 3.0, 12 => null], $this->postedOptionQuantities($bundle), 'core builds the bundle row\'s buy request from these');
+    }
+
+    #[Test]
+    public function aDecimalQuantityPerBundleIsWrittenAsItIs(): void
+    {
+        $bundle = Rows::bundle('rope', 190, 2, [[3, [31]]], Rows::bundleDescription());
+        $rope = Rows::component('rope-m', 60, 3, 4, 'rope', Rows::componentDescription(3, 31, 4));
+        $rope->setData('is_qty_decimal', 1);
+
+        $this->linker($this->catalogNeverAsked())->link($this->order([$bundle, $rope]));
+
+        self::assertSame([3 => 1.5], $rope->getProductOptions()['info_buyRequest']['bundle_option_qty']);
+        self::assertSame([3 => 1.5], $this->postedOptionQuantities($bundle));
+    }
+
+    #[Test]
     public function aQuantityPerBundleThatIsNotWholeIsRefusedOnALineSoldInUnits(): void
     {
         $bundle = Rows::bundle('rope', 190, 2, [[3, [31]]], Rows::bundleDescription());
@@ -1030,6 +1059,18 @@ class BundleRowLinkerTest extends BundleOrderTestCase
             ),
         );
         return $catalog;
+    }
+
+    /**
+     * @return array<int, int|float|null> the `option_qty` of each posted option, by option id
+     */
+    private function postedOptionQuantities(Item $bundle): array
+    {
+        $quantities = [];
+        foreach ($bundle->getProductOption()->getExtensionAttributes()->getBundleOptions() as $option) {
+            $quantities[$option->getOptionId()] = $option->getOptionQty();
+        }
+        return $quantities;
     }
 
     private function catalogNeverAsked(): CatalogComponents

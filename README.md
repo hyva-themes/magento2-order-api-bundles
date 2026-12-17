@@ -121,7 +121,11 @@ That number has to be one Magento can work with. Every quantity is taken at the 
 
 The bundle row's own `qty_ordered` is a whole number of bundles, unless the bundle row sends `is_qty_decimal: true`.
 
-`option_qty` is a whole number in Magento's API, so the module only checks it against the components. It is never used to carry the quantity.
+`option_qty` is optional. Where you send it for an option with one selection, it has to match the component's quantity per bundle.
+
+The module writes the quantity per bundle it worked out into the buy request of the bundle row and of each component, for every option with one selection, as the checkout does. A reorder, and an order read and posted as a new one, then take that quantity. An option with several selections carries no quantity in the buy request, as at checkout, so a reorder takes the catalog's quantity for each of its selections.
+
+`option_qty` is a whole number in Magento's API, so a decimal quantity per bundle can't be read back through it. The buy request keeps 1.5, but `GET /V1/orders/{id}` answers `option_qty: 1`. To post such an order as a new one, leave `option_qty` out of that option, or describe the bundle.
 
 ## Read an order back
 

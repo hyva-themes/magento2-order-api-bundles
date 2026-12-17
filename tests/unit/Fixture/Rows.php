@@ -108,8 +108,14 @@ class Rows
     {
         $options = array_map(static fn (array $option): object => new class ($option) {
             /** @param array{0: int, 1: int[], 2?: int} $option */
-            public function __construct(private readonly array $option)
+            public function __construct(private array $option)
             {
+            }
+
+            public function setOptionQty(float $qty): self
+            {
+                $this->option[2] = $qty;
+                return $this;
             }
 
             public function getOptionId(): int
@@ -123,7 +129,7 @@ class Rows
                 return $this->option[1];
             }
 
-            public function getOptionQty(): ?int
+            public function getOptionQty(): int|float|null
             {
                 return $this->option[2] ?? null;
             }
