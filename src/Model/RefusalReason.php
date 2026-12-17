@@ -20,6 +20,8 @@ enum RefusalReason: string
     case BundleNotOnOrder = 'bundle_not_on_order';
     case BundleRowStored = 'bundle_row_stored';
     case NoSelections = 'no_selections';
+    case OptionChosenTwice = 'option_chosen_twice';
+    case SelectionChosenTwice = 'selection_chosen_twice';
 
     // The description
     case DescriptionIncomplete = 'description_incomplete';

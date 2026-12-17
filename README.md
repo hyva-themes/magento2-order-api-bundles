@@ -145,11 +145,12 @@ The module refuses an order with HTTP 400, and nothing is saved, when:
 
 1. **A component names a bundle that isn't there.** No bundle row with that sku comes before it, or the nearest one is already stored.
 2. **A bundle row chooses nothing.** A component names it, but its `bundle_options` hold no selections.
-3. **The description is incomplete.** The message says what is missing on which row.
-4. **The description doesn't fit the bundle row.** A component names a selection the bundle row doesn't choose under that option, a chosen selection has no component, or two components name the same selection.
-5. **A quantity can't be used.** A bundle or a component is ordered in a quantity of 0 or less. A quantity per bundle isn't whole and the row has no `is_qty_decimal`, or it needs more than 4 decimals. Or, for an option with a single selection, the component's quantity per bundle differs from the row's `option_qty`.
-6. **The catalog can't place it** (only without a description). The catalog's bundle doesn't hold a chosen selection, or can't place a component.
-7. **A stated type is wrong** (only without a description). The bundle row sends a `bundle_price_type` other than `dynamic` or `fixed`, a `bundle_shipment_type` other than `together` or `separately`, or a type the catalog's bundle doesn't have.
+3. **A bundle row names an option or a selection twice.** Its `bundle_options` send the same `option_id` in two entries, the same selection twice under one option, or one selection under two options.
+4. **The description is incomplete.** The message says what is missing on which row.
+5. **The description doesn't fit the bundle row.** A component names a selection the bundle row doesn't choose under that option, a chosen selection has no component, or two components name the same selection.
+6. **A quantity can't be used.** A bundle or a component is ordered in a quantity of 0 or less. A quantity per bundle isn't whole and the row has no `is_qty_decimal`, or it needs more than 4 decimals. Or, for an option with a single selection, the component's quantity per bundle differs from the row's `option_qty`.
+7. **The catalog can't place it** (only without a description). The catalog's bundle doesn't hold a chosen selection, or can't place a component.
+8. **A stated type is wrong** (only without a description). The bundle row sends a `bundle_price_type` other than `dynamic` or `fixed`, a `bundle_shipment_type` other than `together` or `separately`, or a type the catalog's bundle doesn't have.
 
 A bundle with a full description is never refused because of the catalog.
 
@@ -174,6 +175,8 @@ This is the REST answer. Over SOAP, Magento renumbers a fault's numbered paramet
 | `bundle_not_on_order` | The line "%1" names the bundle "%2", which is not on the order before it. |
 | `bundle_row_stored` | The line "%1" names the bundle "%2" by sku, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row. |
 | `no_selections` | The bundle "%1" names no selections. |
+| `option_chosen_twice` | The bundle "%1" sends option %2 twice in bundle_options. Send each option once. |
+| `selection_chosen_twice` | The bundle "%1" chooses selection %2 twice in bundle_options. Send each selection once, under its own option. |
 | `description_incomplete` | The bundle "%1" is described in part. Send the whole description or none of it. Missing: %2. |
 | `description_value_invalid` | The line "%1" of the bundle "%2" names option %3, selection %4 at price %5; ids must be above 0 and the price not below 0. |
 | `price_type_invalid` | The bundle "%1" states the price type "%2"; send "dynamic" or "fixed". |

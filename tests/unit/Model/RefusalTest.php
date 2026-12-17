@@ -127,6 +127,12 @@ class RefusalTest extends TestCase
                 $test->order([$storedTrio, Rows::component('lamp-spare', 44, 2, 30, 'trio')]),
             )],
             'no selections' => ['no_selections', static fn () => (new ChosenSelectionsReader())->read(Rows::bundle('trio', 170, 2, []))],
+            'an option chosen twice' => ['option_chosen_twice', static fn () => (new ChosenSelectionsReader())->read(
+                Rows::bundle('trio', 170, 2, [[9, [9], 1], [9, [10], 1]]),
+            )],
+            'a selection chosen twice' => ['selection_chosen_twice', static fn () => (new ChosenSelectionsReader())->read(
+                Rows::bundle('trio', 170, 2, [[9, [9], 1], [11, [9], 1]]),
+            )],
             'part of a description' => ['description_incomplete', static fn () => (new BundleDescriptionReader())->read(
                 $trio(Rows::bundleDescription()),
                 [$lamp(['bundle_option_id' => 9])],
