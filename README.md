@@ -35,9 +35,10 @@ On a new order it also sets the order's own `is_virtual` from its rows, as the c
 
 From then on Magento reads the bundle from the order itself, never from the catalog. If the bundle changes in the catalog later, the order is still invoiced, shipped and refunded the way it was sold.
 
-Two things the module does not do:
+Three things the module does not do:
 
 - **It doesn't touch your figures.** It never recalculates a price, a total or a tax, and never moves money from one row to another. What you post is what is stored.
+- **It doesn't convert selection prices.** A selection price is stored as you post it, or, without a description, as the component row or the catalog has it. On an order in a currency other than the store's base currency, the selection prices in the bundle's options can differ from those of the same order placed at checkout.
 - **It doesn't take stock.** See [Stock](#stock).
 
 ## Installation
