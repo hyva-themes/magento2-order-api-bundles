@@ -12,6 +12,7 @@ namespace Hyva\OrderApiBundles\Test\Unit\Model;
 use Hyva\OrderApiBundles\Model\BundlePriceType;
 use Hyva\OrderApiBundles\Model\BundleShipmentType;
 use Hyva\OrderApiBundles\Model\DescriptionAttribute;
+use Hyva\OrderApiBundles\Model\RefusalReason;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -70,5 +71,19 @@ class VocabularyTest extends TestCase
         );
         self::assertSame([BundlePriceType::Dynamic, BundlePriceType::Fixed], [BundlePriceType::ofProduct(null), BundlePriceType::ofProduct('1')]);
         self::assertSame([BundleShipmentType::Together, BundleShipmentType::Separately], [BundleShipmentType::ofProduct(null), BundleShipmentType::ofProduct('1')]);
+    }
+
+    #[Test]
+    public function theReadmesTableOfRefusalsNamesEveryReasonCodeAndNoOther(): void
+    {
+        $readme = (string) file_get_contents(__DIR__ . '/../../../README.md');
+        preg_match('/^\| `reason_code` \| `message` \|\n\|---\|---\|\n((?:\|.*\n)+)/m', $readme, $table);
+        preg_match_all('/^\| `([a-z_]+)` \|/m', $table[1] ?? '', $rows);
+        $inTheReadme = array_values(array_unique($rows[1]));
+        $inTheCode = array_map(static fn (RefusalReason $reason): string => $reason->value, RefusalReason::cases());
+        sort($inTheReadme);
+        sort($inTheCode);
+
+        self::assertSame($inTheCode, $inTheReadme);
     }
 }
