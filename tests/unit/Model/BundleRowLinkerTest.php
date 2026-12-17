@@ -963,7 +963,53 @@ class BundleRowLinkerTest extends BundleOrderTestCase
 
         self::assertSame(1, $lamp->getIsVirtual(), 'kept as posted');
         self::assertSame(1, $table->getIsVirtual());
-        self::assertSame(0, $bundle->getIsVirtual(), 'not known to be virtual, so kept as posted');
+        self::assertSame(1, $bundle->getIsVirtual(), 'every part is virtual, the one that is gone as posted');
+    }
+
+    #[Test]
+    public function aPartTheCatalogNoLongerHoldsCountsAsPostedForItsBundleRow(): void
+    {
+        // the lamp (40) is gone and was posted shippable; the bundle row was posted virtual
+        [$bundle, $lamp, $table, $sconce] = $this->describedTrio('dynamic', 'together');
+        $bundle->setData('is_virtual', 1);
+        $lamp->setData('is_virtual', 0);
+
+        $this->linker($this->catalogNeverAsked(), [43 => true, 62 => true])->link($this->order([$bundle, $lamp, $table, $sconce]));
+
+        self::assertSame(0, $lamp->getIsVirtual());
+        self::assertSame(0, $bundle->getIsVirtual());
+    }
+
+    #[Test]
+    #[DataProvider('ordersAndTheirRows')]
+    public function aNewOrderIsVirtualWhenEveryRowNotUnderAnotherIs(array $virtualByProductId, ?int $mugIsVirtual, ?int $entityId, ?int $orderIsVirtual): void
+    {
+        [$bundle, $lamp, $table, $sconce] = $this->describedTrio('dynamic', 'together');
+        $mug = Rows::item(['sku' => 'mug', 'product_id' => 80, 'qty_ordered' => 1, 'is_virtual' => $mugIsVirtual]);
+        $child = Rows::component('shirt-red-m', 70, 1, 25, 'shirt', parentType: 'configurable');
+        $child->setData('is_virtual', 0);
+        $order = $this->order([$bundle, $lamp, $table, $sconce, $mug, $child], $entityId);
+        $set = [];
+        $order->method('setIsVirtual')->willReturnCallback(static function (int $isVirtual) use (&$set, $order) {
+            $set[] = $isVirtual;
+            return $order;
+        });
+
+        $this->linker($this->catalogNeverAsked(), $virtualByProductId)->link($order);
+
+        self::assertSame($orderIsVirtual === null ? [] : [$orderIsVirtual], $set);
+    }
+
+    public static function ordersAndTheirRows(): array
+    {
+        $virtualParts = [40 => true, 43 => true, 62 => true];
+        return [
+            'every row virtual; the configurable child is not counted' => [$virtualParts, 1, null, 1],
+            'a shippable row' => [$virtualParts, 0, null, 0],
+            'a shippable part makes the bundle row and the order shippable' => [[40 => false, 43 => true, 62 => true], 1, null, 0],
+            'a row that does not say' => [$virtualParts, null, null, null],
+            'a stored order' => [$virtualParts, 1, 77, null],
+        ];
     }
 
     #[Test]

@@ -71,6 +71,7 @@ class BundleRowLinker
         foreach ($writes as $write) {
             $write();
         }
+        $this->virtualRows->setOnOrder($order, $items);
     }
 
     // The rate the order was posted with; an order that states none is in its base currency.

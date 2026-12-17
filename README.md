@@ -29,7 +29,9 @@ Just before Magento saves the order, the module looks for components that name a
 1. points the component at its bundle row, so Magento stores the link;
 2. writes on the bundle row what a checkout order has there: the chosen options (`bundle_options`), which rows carry the money (`product_calculations`) and which rows are shipped (`shipment_type`);
 3. writes on the component what a checkout order has there: `bundle_selection_attributes` and the buy request;
-4. sets `is_virtual` on the component and the bundle row as the checkout does: a component is virtual when its product is, and the bundle row when every component is. What you post for it is replaced, so a virtual component (a warranty, a download) is never shipped or put back into stock. A component whose product the catalog no longer holds keeps the `is_virtual` you posted.
+4. sets `is_virtual` on the component and the bundle row as the checkout does: a component is virtual when its product is, and the bundle row when every component is. What you post for it is replaced, so a virtual component (a warranty, a download) is never shipped or put back into stock. A component whose product the catalog no longer holds keeps the `is_virtual` you posted, and counts with that value for its bundle row.
+
+On a new order it also sets the order's own `is_virtual` from its rows, as the checkout does: the order is virtual when every row that is not under another row is, bundle or not. An order flagged virtual can't be shipped, whatever its rows. Where a row doesn't send `is_virtual`, the order keeps the value you posted.
 
 From then on Magento reads the bundle from the order itself, never from the catalog. If the bundle changes in the catalog later, the order is still invoiced, shipped and refunded the way it was sold.
 
