@@ -214,6 +214,25 @@ class RefusalTest extends BundleOrderTestCase
                 $trio(),
                 [$lamp(), Rows::component('vase', 99, 2, 10, 'trio')],
             )],
+            'a required option not chosen' => ['required_option_not_chosen', static fn (self $test) => $test->catalog(required: [11])->place(
+                $trio(),
+                [$lamp()],
+                (new ChosenSelectionsReader())->read($trio()),
+                1.0,
+                1,
+            )],
+            'two selections under an option that takes one' => ['option_takes_one_selection', static fn (self $test) => $undescribed(
+                $test,
+                Rows::bundle('trio', 170, 1, [[9, [9, 121]]]),
+                [Rows::component('lamp', 40, 1, 100, 'trio'), Rows::component('bulb', 70, 1, 5, 'trio')],
+            )],
+            'another quantity than the catalog fixes' => ['qty_fixed_by_catalog', static fn (self $test) => $test->catalog(fixedQty: [9 => 2.0])->place(
+                $trio(),
+                [$lamp()],
+                (new ChosenSelectionsReader())->read($trio()),
+                1.0,
+                1,
+            )],
             'another price type than the catalog' => ['price_type_differs_from_catalog', static fn () => (new BundleDescriptionReader())->refuseOtherTypes(
                 $trio(['bundle_price_type' => 'fixed']),
                 BundlePriceType::Dynamic,

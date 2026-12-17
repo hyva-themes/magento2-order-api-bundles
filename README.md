@@ -167,7 +167,7 @@ The module refuses an order with HTTP 400, and nothing is saved, when:
 4. **The description is incomplete.** The message says what is missing on which row.
 5. **The description doesn't fit the bundle row.** A component names a selection the bundle row doesn't choose under that option, a chosen selection has no component, or two components name the same selection.
 6. **A quantity can't be used.** A bundle or a component is ordered in a quantity that is 0 or less at 4 decimals. A bundle row without `is_qty_decimal` is ordered in part of a bundle. A quantity per bundle isn't whole and the row has no `is_qty_decimal`, or it needs more than 4 decimals. Or, for an option with a single selection, the component's quantity per bundle differs from the row's `option_qty`.
-7. **The catalog can't place it** (only without a description). The catalog's bundle doesn't hold a chosen selection, or can't place a component.
+7. **The catalog can't place it** (only without a description). The catalog's bundle doesn't hold a chosen selection, or can't place a component. Or the choice is one the checkout wouldn't take: a required option with nothing chosen under it, more than one selection under a drop-down or radio-button option, or a component whose quantity per bundle isn't the quantity the catalog fixes for a selection the customer can't change the quantity of.
 8. **A stated type is wrong** (only without a description). The bundle row sends a `bundle_price_type` other than `dynamic` or `fixed`, a `bundle_shipment_type` other than `together` or `separately`, or a type the catalog's bundle doesn't have.
 9. **A stored bundle is posted back with another choice.** A stored bundle row sends other selections or another `option_qty` in `bundle_options` than it is stored with, or a stored component is posted back as another product.
 
@@ -221,6 +221,10 @@ This is the REST answer. Over SOAP, Magento renumbers a fault's numbered paramet
 | `line_not_a_catalog_selection` | The line "%1" is not one of the selections the bundle "%2" names. |
 | `price_type_differs_from_catalog` | The bundle "%1" states the price type "%2", and the catalog has "%3" for it. Send the whole description to link it as sold, or leave the types out. |
 | `shipment_type_differs_from_catalog` | The bundle "%1" states the shipment type "%2", and the catalog has "%3" for it. Send the whole description to link it as sold, or leave the types out. |
+| `required_option_not_chosen` | The bundle "%1" chooses nothing under the required option %2. |
+| `required_option_not_chosen` | The bundle "%1" chooses nothing under the required options %2. |
+| `option_takes_one_selection` | The bundle "%1" chooses %2 selections under option %3, which takes one. |
+| `qty_fixed_by_catalog` | The line "%1" sells %2 per bundle of "%3", and the catalog fixes the quantity of that selection at %4. |
 | `choice_changed` | The stored bundle row "%1" (item %2) sends other selections or option quantities than it is stored with. A stored bundle row keeps its choice. |
 | `choice_changed` | The stored line "%1" (item %2) sends the product %3, and it is stored as the product %4. A stored line keeps its choice. |
 

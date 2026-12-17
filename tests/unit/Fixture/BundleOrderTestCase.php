@@ -42,26 +42,57 @@ abstract class BundleOrderTestCase extends TestCase
     protected array $catalogReads = [];
 
     /**
-     * The Lighting Trio as the catalog holds it: option 9 (Floor lamp, selection 9, product 40) and
-     * option 11 (Wall light, selection 11, product 62).
+     * The Lighting Trio as the catalog holds it: option 9 (Floor lamp, radio buttons, selection 9, product 40),
+     * option 11 (Wall light, a drop-down, selection 11, product 62) and option 12 (Bulbs, checkboxes, selections
+     * 121 and 122, products 70 and 71). No option is required and every quantity can be changed, unless asked.
+     *
+     * @param int[] $required the ids of the options that are required
+     * @param array<int, float> $fixedQty the quantity the catalog fixes, by selection id
      */
-    protected function catalog(int $priceType = 0, int $shipmentType = 1, float $selectionPrice = 0.0): CatalogComponents
-    {
-        $selections = [
-            9 => $this->product(['entity_id' => 40, 'selection_id' => 9, 'option_id' => 9, 'sku' => 'lamp-arc-floor', 'name' => 'Arc Floor Lamp']),
-            11 => $this->product(['entity_id' => 62, 'selection_id' => 11, 'option_id' => 11, 'sku' => 'sconce-wall-brass', 'name' => 'Brass Sconce']),
+    protected function catalog(
+        int $priceType = 0,
+        int $shipmentType = 1,
+        float $selectionPrice = 0.0,
+        array $required = [],
+        array $fixedQty = [],
+    ): CatalogComponents {
+        $selections = [];
+        $definitions = [
+            9 => [40, 9, 'lamp-arc-floor', 'Arc Floor Lamp'],
+            11 => [62, 11, 'sconce-wall-brass', 'Brass Sconce'],
+            121 => [70, 12, 'bulb-warm', 'Warm Bulb'],
+            122 => [71, 12, 'bulb-cool', 'Cool Bulb'],
         ];
+        foreach ($definitions as $selectionId => [$productId, $optionId, $sku, $name]) {
+            $selections[$selectionId] = $this->product([
+                'entity_id' => $productId,
+                'selection_id' => $selectionId,
+                'option_id' => $optionId,
+                'sku' => $sku,
+                'name' => $name,
+                'selection_can_change_qty' => isset($fixedQty[$selectionId]) ? 0 : 1,
+                'selection_qty' => $fixedQty[$selectionId] ?? 1,
+            ]);
+        }
         $type = $this->createMock(BundleType::class);
         $type->method('getSelectionsByIds')->willReturnCallback(function (array $ids) use ($selections): SelectionCollection {
             $collection = $this->createMock(SelectionCollection::class);
             $collection->method('getItems')->willReturn(array_values(array_intersect_key($selections, array_flip($ids))));
             return $collection;
         });
+        $optionRows = [];
+        foreach ([9 => ['Floor lamp', 'radio'], 11 => ['Wall light', 'select'], 12 => ['Bulbs', 'checkbox']] as $optionId => [$title, $inputType]) {
+            $optionRows[$optionId] = new DataObject([
+                'option_id' => $optionId,
+                'title' => $title,
+                'type' => $inputType,
+                'required' => in_array($optionId, $required, true) ? 1 : 0,
+            ]);
+        }
         $options = $this->createMock(OptionCollection::class);
-        $options->method('getItemById')->willReturnCallback(static fn ($id): DataObject => new DataObject([
-            'title' => ['9' => 'Floor lamp', '11' => 'Wall light'][(string) $id] ?? null,
-        ]));
-        $type->method('getOptionsByIds')->willReturn($options);
+        $options->method('getItems')->willReturn($optionRows);
+        $options->method('getItemById')->willReturnCallback(static fn ($id): ?DataObject => $optionRows[(int) $id] ?? null);
+        $type->method('getOptionsCollection')->willReturn($options);
         $priceModel = new class ($selectionPrice) {
             public function __construct(private readonly float $price)
             {

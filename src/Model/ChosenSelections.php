@@ -54,6 +54,14 @@ class ChosenSelections
     }
 
     /**
+     * @return int[] the selection ids chosen under the option; none where it chose nothing there
+     */
+    public function selectionIdsOf(int $optionId): array
+    {
+        return $this->selectionsByOption[$optionId] ?? [];
+    }
+
+    /**
      * Whether the row chose exactly one selection under the option.
      */
     public function hasOneSelection(int $optionId): bool

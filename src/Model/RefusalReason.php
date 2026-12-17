@@ -50,4 +50,7 @@ enum RefusalReason: string
     case LineNotACatalogSelection = 'line_not_a_catalog_selection';
     case PriceTypeDiffersFromCatalog = 'price_type_differs_from_catalog';
     case ShipmentTypeDiffersFromCatalog = 'shipment_type_differs_from_catalog';
+    case RequiredOptionNotChosen = 'required_option_not_chosen';
+    case OptionTakesOneSelection = 'option_takes_one_selection';
+    case QtyFixedByCatalog = 'qty_fixed_by_catalog';
 }
