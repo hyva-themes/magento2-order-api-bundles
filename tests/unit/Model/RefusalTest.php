@@ -167,6 +167,14 @@ class RefusalTest extends BundleOrderTestCase
                 Rows::bundle('trio', 170, 0, [[9, [9], 1]]),
                 $lamp(),
             )],
+            'part of a bundle' => ['bundle_qty_not_whole', static fn () => (new Quantities())->perBundle(
+                Rows::bundle('trio', 170, 1.5, [[9, [9], 1]]),
+                $lamp(),
+            )],
+            'a line that is 0 at 4 decimals' => ['qty_per_bundle_not_positive', static fn () => (new Quantities())->perBundle(
+                $trio(),
+                Rows::component('lamp', 40, 0.00001, 100, 'trio'),
+            )],
             'no lines' => ['line_qty_not_positive', static fn () => (new Quantities())->perBundle(
                 $trio(),
                 Rows::component('lamp', 40, 0, 100, 'trio'),

@@ -36,7 +36,9 @@ enum RefusalReason: string
 
     // The quantities
     case BundleQtyNotPositive = 'bundle_qty_not_positive';
+    case BundleQtyNotWhole = 'bundle_qty_not_whole';
     case LineQtyNotPositive = 'line_qty_not_positive';
+    case QtyPerBundleNotPositive = 'qty_per_bundle_not_positive';
     case QtyPerBundleTooPrecise = 'qty_per_bundle_too_precise';
     case QtyPerBundleNotWhole = 'qty_per_bundle_not_whole';
 

@@ -16,25 +16,37 @@ use Magento\Sales\Model\Order\Item;
  * A component's quantity per bundle, read off the rows: the component's ordered
  * quantity over the bundle's.
  *
- * Magento stores it with 4 decimals, and invoices, shipments and stock multiply
- * it by the bundles they name, then cut the result to a whole number unless the
- * component row has `is_qty_decimal`. So the quantity per bundle has to be
- * whole for such a row, and for any row it has to give back the row's quantity
- * once stored.
+ * Magento stores quantities with 4 decimals, and invoices, shipments and stock
+ * multiply the quantity per bundle by the bundles they name, then cut the result
+ * to a whole number unless the row has `is_qty_decimal`. So every quantity is
+ * taken at those 4 decimals and compared as a whole number of ten-thousandths,
+ * never as a float: the quantity per bundle has to be above 0 there, whole for
+ * a component without `is_qty_decimal`, and give back the component's quantity
+ * exactly once stored. A bundle row without `is_qty_decimal` is ordered in whole
+ * bundles.
  */
 class Quantities
 {
-    private const TOLERANCE = 0.0001;
     private const STORED_DECIMALS = 4;
+    private const SCALE = 10000;
 
     /**
-     * @throws BundleRefusedException when either row orders nothing, or the quantity per bundle cannot be stored
+     * @throws BundleRefusedException when either row orders nothing, the bundle row orders part of a bundle it is
+     *     not sold in, or the quantity per bundle cannot be stored
      */
     public function perBundle(Item $bundle, Item $component): float
     {
         $bundles = (float) $bundle->getQtyOrdered();
-        if ($bundles <= 0) {
+        $scaledBundles = $this->scaled($bundles);
+        if ($scaledBundles <= 0) {
             throw new BundleRefusedException(RefusalReason::BundleQtyNotPositive, __('The bundle "%1" is ordered in quantity %2.', $bundle->getSku(), $bundles));
+        }
+        if (!$bundle->getIsQtyDecimal() && $scaledBundles % self::SCALE !== 0) {
+            throw new BundleRefusedException(RefusalReason::BundleQtyNotWhole, __(
+                'The bundle "%1" is ordered in quantity %2. Send a whole number of bundles, or set is_qty_decimal on the bundle row.',
+                $bundle->getSku(),
+                $bundles,
+            ));
         }
         $ordered = (float) $component->getQtyOrdered();
         if ($ordered <= 0) {
@@ -45,8 +57,17 @@ class Quantities
                 $ordered,
             ));
         }
-        $perBundle = round($ordered / $bundles, self::STORED_DECIMALS);
-        if (round($perBundle * $bundles, self::STORED_DECIMALS) !== round($ordered, self::STORED_DECIMALS)) {
+        $scaledOrdered = $this->scaled($ordered);
+        if ($scaledOrdered <= 0) {
+            throw new BundleRefusedException(RefusalReason::QtyPerBundleNotPositive, __(
+                'The line "%1" of the bundle "%2" is ordered in quantity %3, which is 0 at %4 decimals.',
+                $component->getSku(),
+                $bundle->getSku(),
+                $ordered,
+                self::STORED_DECIMALS,
+            ));
+        }
+        if (($scaledOrdered * self::SCALE) % $scaledBundles !== 0) {
             throw new BundleRefusedException(RefusalReason::QtyPerBundleTooPrecise, __(
                 'The line "%1" sells %2 for %3 bundles of "%4", which is not a quantity per bundle of at most %5 decimals.',
                 $component->getSku(),
@@ -56,7 +77,9 @@ class Quantities
                 self::STORED_DECIMALS,
             ));
         }
-        if (!$component->getIsQtyDecimal() && floor($perBundle) !== $perBundle) {
+        $scaledPerBundle = intdiv($scaledOrdered * self::SCALE, $scaledBundles);
+        $perBundle = $scaledPerBundle / self::SCALE;
+        if (!$component->getIsQtyDecimal() && $scaledPerBundle % self::SCALE !== 0) {
             throw new BundleRefusedException(RefusalReason::QtyPerBundleNotWhole, __(
                 'The line "%1" sells %2 per bundle of "%3". Send a whole number per bundle, or set is_qty_decimal on the line.',
                 $component->getSku(),
@@ -64,11 +87,22 @@ class Quantities
                 $bundle->getSku(),
             ));
         }
-        return $perBundle;
+        return (float) $perBundle;
     }
 
+    /**
+     * Whether two quantities are the same at the 4 decimals Magento stores.
+     */
     public function same(float $one, float $other): bool
     {
-        return abs($one - $other) < self::TOLERANCE;
+        return $this->scaled($one) === $this->scaled($other);
+    }
+
+    /**
+     * The quantity as a whole number of ten-thousandths, rounded as Magento stores it.
+     */
+    private function scaled(float $qty): int
+    {
+        return (int) round($qty * self::SCALE);
     }
 }

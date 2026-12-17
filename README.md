@@ -114,10 +114,12 @@ What happens depends on how much of it you send:
 
 You don't post how many of a component go into one bundle. The module works it out: the component's `qty_ordered` divided by the bundle row's. In the example, 4 wall lights over 2 bundles is 2 per bundle.
 
-That number has to be one Magento can work with:
+That number has to be one Magento can work with. Every quantity is taken at the 4 decimals Magento stores and compared exactly:
 
 - **A whole number**, normally. Magento's invoices, shipments and stock round the quantity per bundle down to a whole number.
-- **A decimal**, only when the component row sends `is_qty_decimal: true`, and with 4 decimals at most. 3 m of rope over 2 bundles is 1.5 per bundle and is accepted. 1 over 3 bundles is refused.
+- **A decimal**, only when the component row sends `is_qty_decimal: true`, and with 4 decimals at most. It has to be above 0 at those 4 decimals. 3 m of rope over 2 bundles is 1.5 per bundle and is accepted. 1 over 3 bundles is refused.
+
+The bundle row's own `qty_ordered` is a whole number of bundles, unless the bundle row sends `is_qty_decimal: true`.
 
 `option_qty` is a whole number in Magento's API, so the module only checks it against the components. It is never used to carry the quantity.
 
@@ -158,7 +160,7 @@ The module refuses an order with HTTP 400, and nothing is saved, when:
 3. **A bundle row names an option or a selection twice.** Its `bundle_options` send the same `option_id` in two entries, the same selection twice under one option, or one selection under two options.
 4. **The description is incomplete.** The message says what is missing on which row.
 5. **The description doesn't fit the bundle row.** A component names a selection the bundle row doesn't choose under that option, a chosen selection has no component, or two components name the same selection.
-6. **A quantity can't be used.** A bundle or a component is ordered in a quantity of 0 or less. A quantity per bundle isn't whole and the row has no `is_qty_decimal`, or it needs more than 4 decimals. Or, for an option with a single selection, the component's quantity per bundle differs from the row's `option_qty`.
+6. **A quantity can't be used.** A bundle or a component is ordered in a quantity that is 0 or less at 4 decimals. A bundle row without `is_qty_decimal` is ordered in part of a bundle. A quantity per bundle isn't whole and the row has no `is_qty_decimal`, or it needs more than 4 decimals. Or, for an option with a single selection, the component's quantity per bundle differs from the row's `option_qty`.
 7. **The catalog can't place it** (only without a description). The catalog's bundle doesn't hold a chosen selection, or can't place a component.
 8. **A stated type is wrong** (only without a description). The bundle row sends a `bundle_price_type` other than `dynamic` or `fixed`, a `bundle_shipment_type` other than `together` or `separately`, or a type the catalog's bundle doesn't have.
 9. **A stored bundle is posted back with another choice.** A stored bundle row sends other selections or another `option_qty` in `bundle_options` than it is stored with, or a stored component is posted back as another product.
@@ -200,7 +202,9 @@ This is the REST answer. Over SOAP, Magento renumbers a fault's numbered paramet
 | `chosen_selection_not_sold` | The bundle "%1" chooses the selections %2, and no line of it sells them. |
 | `qty_differs_from_option_qty` | The line "%1" sells %2 per bundle, and the bundle "%3" states %4. |
 | `bundle_qty_not_positive` | The bundle "%1" is ordered in quantity %2. |
+| `bundle_qty_not_whole` | The bundle "%1" is ordered in quantity %2. Send a whole number of bundles, or set is_qty_decimal on the bundle row. |
 | `line_qty_not_positive` | The line "%1" of the bundle "%2" is ordered in quantity %3. |
+| `qty_per_bundle_not_positive` | The line "%1" of the bundle "%2" is ordered in quantity %3, which is 0 at %4 decimals. |
 | `qty_per_bundle_too_precise` | The line "%1" sells %2 for %3 bundles of "%4", which is not a quantity per bundle of at most %5 decimals. |
 | `qty_per_bundle_not_whole` | The line "%1" sells %2 per bundle of "%3". Send a whole number per bundle, or set is_qty_decimal on the line. |
 | `catalog_bundle_not_found` | The line "%1" names no bundle the catalog holds. Describe the bundle to place it without the catalog. |
