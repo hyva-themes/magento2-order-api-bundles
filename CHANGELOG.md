@@ -4,6 +4,20 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## 0.1.2 (unreleased)
+
+### Fixed
+* A new row that names a stored bundle row by item id, in `parent_item.item_id` or in `parent_item_id`, is refused with `bundle_row_stored`, as one that names it by SKU already was. Magento stored it under that row without the `bundle_selection_attributes` a component needs, so shipments, cancellations and stock read it wrong. A new row that names a stored bundle row of another order is refused with `bundle_not_on_order`.
+* A stored bundle posted back with other selections or another `option_qty` on its bundle row, or with a stored component as another product, is refused with the new reason code `choice_changed`. Magento kept the stored components and wrote the new choice into the bundle row's buy request, so a reorder took the new choice. An order posted back as it was read still passes.
+* A bundle row that sends an option twice in `bundle_options`, a selection twice under one option, or one selection under two options is refused with the new reason codes `option_chosen_twice` and `selection_chosen_twice`. Magento added the repeated entries up in the bundle row's buy request, while the components were linked to one of them.
+* An undescribed bundle is read from the catalog in the order's store view (its `store_id`, else the bundle row's), so its option titles, selection names and selection prices are that store view's, as at checkout. They were the admin's or those of the store view in the request's URL.
+* On Magento 2.4.7 and 2.4.8, an order posted back gets the stored options of its own rows only. An item id of another order's row no longer brought that row's options into the answer.
+* A refusal that names several selections says so in the plural. A sentence that names one selection is unchanged.
+* The refusal of a new row that names a stored bundle row by SKU writes "SKU" in capitals.
+
+### Changed
+* The README says that the stock package only takes the stock of an order that sends `reserve_stock: true`, and shows it in the example, and that `companion_ok: true` does not say the store takes stock.
+
 ## 0.1.1 (2026-12-14)
 
 ### Added
