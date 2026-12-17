@@ -45,8 +45,11 @@ class RestoreStoredItemOptionsPluginTest extends TestCase
 
     private AdapterInterface&MockObject $connection;
 
-    /** @var string[] */
+    /** @var string[][] the item ids each query asked for */
     private array $queriedFor = [];
+
+    /** @var int[] the order each query was limited to */
+    private array $queriedOrders = [];
 
     #[Test]
     public function aStoredBundleRowAndItsComponentsGetTheirStoredOptionsBack(): void
@@ -159,6 +162,23 @@ class RestoreStoredItemOptionsPluginTest extends TestCase
     }
 
     #[Test]
+    public function onlyRowsOfTheOrderBeingSavedAreRead(): void
+    {
+        // item 601 is a row of order 8; order 7 is posted with its id
+        $foreign = $this->postedBack(Rows::item(['sku' => 'mug', 'product_type' => 'simple']), 601);
+        $table = [601 => ['order_id' => 8, 'product_options' => json_encode(['info_buyRequest' => ['qty' => 9]])]];
+        $this->connection->method('fetchPairs')->willReturnCallback(function () use ($table): array {
+            $rows = array_filter($table, fn (array $row): bool => in_array($row['order_id'], $this->queriedOrders, true));
+            return array_map(static fn (array $row): string => $row['product_options'], $rows);
+        });
+
+        $this->restore($this->order([$foreign], 7));
+
+        self::assertSame([7], $this->queriedOrders);
+        self::assertNull($foreign->getProductOptions(), 'another order\'s options are never set on the row');
+    }
+
+    #[Test]
     public function nothingIsReadOrChangedWhereCoreRestoresTheOptionsItself(): void
     {
         $bundle = $this->postedBack(Rows::bundle('trio', 170, 2, [[9, [9]]]), 101);
@@ -177,8 +197,12 @@ class RestoreStoredItemOptionsPluginTest extends TestCase
         $this->connection->method('select')->willReturnCallback(function (): Select {
             $select = $this->createMock(Select::class);
             $select->method('from')->willReturnSelf();
-            $select->method('where')->willReturnCallback(function (string $condition, array $ids) use ($select): Select {
-                $this->queriedFor[] = array_map('strval', $ids);
+            $select->method('where')->willReturnCallback(function (string $condition, mixed $value) use ($select): Select {
+                if ($condition === 'order_id = ?') {
+                    $this->queriedOrders[] = $value;
+                } else {
+                    $this->queriedFor[] = array_map('strval', $value);
+                }
                 return $select;
             });
             return $select;

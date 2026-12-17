@@ -14,7 +14,7 @@ use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Sales\Model\ResourceModel\Order\Item as OrderItemResource;
 
 /**
- * Reads the product options order item rows are stored with, for many rows in one query.
+ * Reads the product options order item rows are stored with, for many rows of one order in one query.
  */
 class StoredItemOptions
 {
@@ -25,19 +25,21 @@ class StoredItemOptions
     }
 
     /**
+     * @param int $orderId the order the rows are saved with; a row of another order is never read
      * @param int[] $itemIds
-     * @return array<int, array<string, mixed>> by item id; a row that is not stored, stores no options, or stores
-     *     options that do not decode to a non-empty array is left out
+     * @return array<int, array<string, mixed>> by item id; a row that is not stored on the order, stores no
+     *     options, or stores options that do not decode to a non-empty array is left out
      */
-    public function read(array $itemIds): array
+    public function read(int $orderId, array $itemIds): array
     {
         $itemIds = array_values(array_unique(array_filter($itemIds, static fn (int $id): bool => $id > 0)));
-        if ($itemIds === []) {
+        if ($orderId <= 0 || $itemIds === []) {
             return [];
         }
         $connection = $this->itemResource->getConnection();
         $select = $connection->select()
             ->from($this->itemResource->getMainTable(), ['item_id', 'product_options'])
+            ->where('order_id = ?', $orderId)
             ->where('item_id IN (?)', $itemIds);
         $options = [];
         foreach ($connection->fetchPairs($select) as $itemId => $stored) {
