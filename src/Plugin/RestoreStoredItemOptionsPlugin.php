@@ -18,9 +18,10 @@ use Magento\Sales\Plugin\Model\ResourceModel\Order\Relation\AddExistingItemProdu
 
 /**
  * Gives every order item that is posted through the web API with an item id the product options its row is
- * stored with, before the order's items are saved.
+ * stored with, before the order's items are saved. Only rows stored on the order being saved are read: an item id
+ * of another order's row gets nothing.
  *
- * An item the webapi builds from a request body carries no product options. Without them, the order item
+ * An item the web API builds from a request body carries no product options. Without them, the order item
  * repository saves the row with options rebuilt from the posted `product_option` alone: a bundle row loses
  * `bundle_options`, `product_calculations` and `shipment_type`, and a component row loses everything. With the
  * stored options in place, the repository merges the rebuilt buy request into them instead. Magento 2.4.9 and
@@ -57,7 +58,10 @@ class RestoreStoredItemOptionsPlugin
         if ($storedItems === []) {
             return;
         }
-        $stored = $this->storedItemOptions->read(array_map(static fn (Item $item): int => (int) $item->getItemId(), $storedItems));
+        $stored = $this->storedItemOptions->read(
+            (int) $object->getId(),
+            array_map(static fn (Item $item): int => (int) $item->getItemId(), $storedItems),
+        );
         foreach ($storedItems as $item) {
             if (isset($stored[(int) $item->getItemId()])) {
                 $item->setProductOptions($stored[(int) $item->getItemId()]);

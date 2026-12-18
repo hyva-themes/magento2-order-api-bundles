@@ -162,18 +162,26 @@ class BundleDescriptionReader
     private function missing(Item $bundle, array $bundleValues, array $components, array $componentValues): array
     {
         $missing = [];
-        $lacking = array_keys(array_filter($bundleValues, fn ($value): bool => $value === null));
+        $lacking = $this->unstated($bundleValues);
         if ($lacking !== []) {
             $missing[] = sprintf('the bundle row "%s": %s', $bundle->getSku(), implode(', ', $lacking));
         }
         foreach ($components as $component) {
-            $values = $componentValues[spl_object_id($component)];
-            $lacking = array_keys(array_filter($values, fn ($value): bool => $value === null));
+            $lacking = $this->unstated($componentValues[spl_object_id($component)]);
             if ($lacking !== []) {
                 $missing[] = sprintf('the line "%s": %s', $component->getSku(), implode(', ', $lacking));
             }
         }
         return $missing;
+    }
+
+    /**
+     * @param array<string, mixed> $values a row's values by attribute code
+     * @return string[] the codes of the attributes the row does not state
+     */
+    private function unstated(array $values): array
+    {
+        return array_keys(array_filter($values, static fn ($value): bool => $value === null));
     }
 
     /**

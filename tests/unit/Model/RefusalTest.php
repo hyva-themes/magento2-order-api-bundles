@@ -13,16 +13,13 @@ use Closure;
 use Hyva\OrderApiBundles\Exception\BundleRefusedException;
 use Hyva\OrderApiBundles\Model\BundleDescriptionReader;
 use Hyva\OrderApiBundles\Model\BundlePriceType;
-use Hyva\OrderApiBundles\Model\BundleRowLinker;
 use Hyva\OrderApiBundles\Model\BundleShipmentType;
 use Hyva\OrderApiBundles\Model\CatalogComponents;
-use Hyva\OrderApiBundles\Model\CheckoutOptions;
 use Hyva\OrderApiBundles\Model\ChosenSelectionsReader;
 use Hyva\OrderApiBundles\Model\DescribedComponents;
 use Hyva\OrderApiBundles\Model\Quantities;
 use Hyva\OrderApiBundles\Model\RefusalReason;
-use Hyva\OrderApiBundles\Model\VirtualRows;
-use Hyva\OrderApiBundles\Test\Unit\Fixture\LightingTrioCatalog;
+use Hyva\OrderApiBundles\Test\Unit\Fixture\BundleOrderTestCase;
 use Hyva\OrderApiBundles\Test\Unit\Fixture\Rows;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Framework\App\State;
@@ -31,21 +28,17 @@ use Magento\Framework\Filesystem;
 use Magento\Framework\Json\Encoder;
 use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Framework\Webapi\ErrorProcessor;
-use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Sales\Model\Order\Item;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
-use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 /**
  * Every refusal before the save answers with its sentence as before, plus a code a client can read:
  * `outcome` and a `reason_code` per check in the web API error's parameters.
  */
-class RefusalTest extends TestCase
+class RefusalTest extends BundleOrderTestCase
 {
-    use LightingTrioCatalog;
-
     #[Test]
     #[DataProvider('everyRefusal')]
     public function eachCheckRefusesWithItsOwnCodeAndItsValuesByPlaceholder(string $reasonCode, Closure $refuse): void
@@ -111,6 +104,7 @@ class RefusalTest extends TestCase
             $components,
             (new ChosenSelectionsReader())->read($bundle),
             1.0,
+            1,
         );
         $trio = static fn (array $description = []): Item => Rows::bundle('trio', 170, 2, [[9, [9], 1]], $description);
         $lamp = static fn (array $description = []): Item => Rows::component('lamp', 40, 2, 100, 'trio', $description);
@@ -126,7 +120,17 @@ class RefusalTest extends TestCase
             'a component for a stored bundle row' => ['bundle_row_stored', static fn (self $test) => $test->linker()->link(
                 $test->order([$storedTrio, Rows::component('lamp-spare', 44, 2, 30, 'trio')]),
             )],
+            'a stored bundle row with another choice' => ['choice_changed', static fn (self $test) => $test->linker(storedRows: [
+                500 => ['order_id' => 77, 'product_id' => 170, 'product_type' => 'bundle', 'parent_product_type' => '',
+                    'chosen' => [9 => [10]], 'chosen_qty' => [9 => 1]],
+            ])->link($test->order([$storedTrio], 77))],
             'no selections' => ['no_selections', static fn () => (new ChosenSelectionsReader())->read(Rows::bundle('trio', 170, 2, []))],
+            'an option chosen twice' => ['option_chosen_twice', static fn () => (new ChosenSelectionsReader())->read(
+                Rows::bundle('trio', 170, 2, [[9, [9], 1], [9, [10], 1]]),
+            )],
+            'a selection chosen twice' => ['selection_chosen_twice', static fn () => (new ChosenSelectionsReader())->read(
+                Rows::bundle('trio', 170, 2, [[9, [9], 1], [11, [9], 1]]),
+            )],
             'part of a description' => ['description_incomplete', static fn () => (new BundleDescriptionReader())->read(
                 $trio(Rows::bundleDescription()),
                 [$lamp(['bundle_option_id' => 9])],
@@ -163,6 +167,14 @@ class RefusalTest extends TestCase
                 Rows::bundle('trio', 170, 0, [[9, [9], 1]]),
                 $lamp(),
             )],
+            'part of a bundle' => ['bundle_qty_not_whole', static fn () => (new Quantities())->perBundle(
+                Rows::bundle('trio', 170, 1.5, [[9, [9], 1]]),
+                $lamp(),
+            )],
+            'a line that is 0 at 4 decimals' => ['qty_per_bundle_not_positive', static fn () => (new Quantities())->perBundle(
+                $trio(),
+                Rows::component('lamp', 40, 0.00001, 100, 'trio'),
+            )],
             'no lines' => ['line_qty_not_positive', static fn () => (new Quantities())->perBundle(
                 $trio(),
                 Rows::component('lamp', 40, 0, 100, 'trio'),
@@ -180,6 +192,7 @@ class RefusalTest extends TestCase
                 [],
                 (new ChosenSelectionsReader())->read($trio()),
                 1.0,
+                1,
             )],
             'a selection the catalog lacks' => ['catalog_selection_not_found', static fn (self $test) => $undescribed(
                 $test,
@@ -200,6 +213,25 @@ class RefusalTest extends TestCase
                 $test,
                 $trio(),
                 [$lamp(), Rows::component('vase', 99, 2, 10, 'trio')],
+            )],
+            'a required option not chosen' => ['required_option_not_chosen', static fn (self $test) => $test->catalog(required: [11])->place(
+                $trio(),
+                [$lamp()],
+                (new ChosenSelectionsReader())->read($trio()),
+                1.0,
+                1,
+            )],
+            'two selections under an option that takes one' => ['option_takes_one_selection', static fn (self $test) => $undescribed(
+                $test,
+                Rows::bundle('trio', 170, 1, [[9, [9, 121]]]),
+                [Rows::component('lamp', 40, 1, 100, 'trio'), Rows::component('bulb', 70, 1, 5, 'trio')],
+            )],
+            'another quantity than the catalog fixes' => ['qty_fixed_by_catalog', static fn (self $test) => $test->catalog(fixedQty: [9 => 2.0])->place(
+                $trio(),
+                [$lamp()],
+                (new ChosenSelectionsReader())->read($trio()),
+                1.0,
+                1,
             )],
             'another price type than the catalog' => ['price_type_differs_from_catalog', static fn () => (new BundleDescriptionReader())->refuseOtherTypes(
                 $trio(['bundle_price_type' => 'fixed']),
@@ -263,32 +295,10 @@ class RefusalTest extends TestCase
         return $pairs;
     }
 
-    private function linker(): BundleRowLinker
-    {
-        return new BundleRowLinker(
-            new ChosenSelectionsReader(),
-            new BundleDescriptionReader(),
-            new DescribedComponents(new Quantities()),
-            $this->createMock(CatalogComponents::class),
-            new CheckoutOptions(new Json()),
-            new VirtualRows($this->createMock(ProductRepositoryInterface::class)),
-        );
-    }
-
     private function catalogWithoutTheBundle(): CatalogComponents
     {
         $repository = $this->createMock(ProductRepositoryInterface::class);
         $repository->method('getById')->willThrowException(new NoSuchEntityException());
-        return new CatalogComponents($repository, new Quantities());
-    }
-
-    /**
-     * @param Item[] $items
-     */
-    private function order(array $items): OrderInterface
-    {
-        $order = $this->createMock(OrderInterface::class);
-        $order->method('getItems')->willReturn($items);
-        return $order;
+        return new CatalogComponents($repository, new Quantities(), $this->storefront());
     }
 }

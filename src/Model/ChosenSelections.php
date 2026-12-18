@@ -54,17 +54,37 @@ class ChosenSelections
     }
 
     /**
-     * The buy request a checkout order keeps on every component: the storefront's order history reads it.
+     * @return int[] the selection ids chosen under the option; none where it chose nothing there
+     */
+    public function selectionIdsOf(int $optionId): array
+    {
+        return $this->selectionsByOption[$optionId] ?? [];
+    }
+
+    /**
+     * Whether the row chose exactly one selection under the option.
+     */
+    public function hasOneSelection(int $optionId): bool
+    {
+        return count($this->selectionsByOption[$optionId] ?? []) === 1;
+    }
+
+    /**
+     * The buy request a checkout order keeps on every component: the storefront's order history and a reorder
+     * read it.
      *
+     * @param array<int, float> $qtyPerBundleByOption the quantity per bundle of each option with one selection,
+     *     as the components sell it; an option left out keeps the quantity the row states, if any
      * @return array<string, mixed>
      */
-    public function buyRequest(float $bundles): array
+    public function buyRequest(float $bundles, array $qtyPerBundleByOption = []): array
     {
         $buyRequest = ['qty' => $bundles, 'bundle_option' => [], 'bundle_option_qty' => []];
         foreach ($this->selectionsByOption as $optionId => $selectionIds) {
             $buyRequest['bundle_option'][$optionId] = $selectionIds;
-            if (isset($this->statedQtyByOption[$optionId])) {
-                $buyRequest['bundle_option_qty'][$optionId] = $this->statedQtyByOption[$optionId];
+            $qty = $qtyPerBundleByOption[$optionId] ?? $this->statedQtyByOption[$optionId] ?? null;
+            if ($qty !== null) {
+                $buyRequest['bundle_option_qty'][$optionId] = $qty;
             }
         }
         return $buyRequest;

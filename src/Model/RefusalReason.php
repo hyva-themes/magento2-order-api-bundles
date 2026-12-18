@@ -20,6 +20,9 @@ enum RefusalReason: string
     case BundleNotOnOrder = 'bundle_not_on_order';
     case BundleRowStored = 'bundle_row_stored';
     case NoSelections = 'no_selections';
+    case OptionChosenTwice = 'option_chosen_twice';
+    case SelectionChosenTwice = 'selection_chosen_twice';
+    case ChoiceChanged = 'choice_changed';
 
     // The description
     case DescriptionIncomplete = 'description_incomplete';
@@ -33,7 +36,9 @@ enum RefusalReason: string
 
     // The quantities
     case BundleQtyNotPositive = 'bundle_qty_not_positive';
+    case BundleQtyNotWhole = 'bundle_qty_not_whole';
     case LineQtyNotPositive = 'line_qty_not_positive';
+    case QtyPerBundleNotPositive = 'qty_per_bundle_not_positive';
     case QtyPerBundleTooPrecise = 'qty_per_bundle_too_precise';
     case QtyPerBundleNotWhole = 'qty_per_bundle_not_whole';
 
@@ -45,4 +50,7 @@ enum RefusalReason: string
     case LineNotACatalogSelection = 'line_not_a_catalog_selection';
     case PriceTypeDiffersFromCatalog = 'price_type_differs_from_catalog';
     case ShipmentTypeDiffersFromCatalog = 'shipment_type_differs_from_catalog';
+    case RequiredOptionNotChosen = 'required_option_not_chosen';
+    case OptionTakesOneSelection = 'option_takes_one_selection';
+    case QtyFixedByCatalog = 'qty_fixed_by_catalog';
 }

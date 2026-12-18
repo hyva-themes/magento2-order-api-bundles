@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Hyva\OrderApiBundles\Test\Unit\Model;
 
+use Exception;
 use Hyva\OrderApiBundles\Model\BundleDescriptionReader;
 use Hyva\OrderApiBundles\Model\BundlePriceType;
 use Hyva\OrderApiBundles\Model\BundleRowLinker;
@@ -24,24 +25,22 @@ use Hyva\OrderApiBundles\Model\LinkedComponent;
 use Hyva\OrderApiBundles\Model\Quantities;
 use Hyva\OrderApiBundles\Model\VirtualRows;
 use Hyva\OrderApiBundles\Plugin\LinkBundleRowsPlugin;
+use Hyva\OrderApiBundles\Test\Unit\Fixture\BundleOrderTestCase;
 use Hyva\OrderApiBundles\Test\Unit\Fixture\Rows;
-use Magento\Catalog\Api\ProductRepositoryInterface;
-use Magento\Catalog\Model\Product;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Serialize\Serializer\Json;
-use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Sales\Api\OrderRepositoryInterface;
 use Magento\Sales\Model\Order\Item;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
-use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 /**
  * The Lighting Trio, sold twice on one order: a floor lamp (option 9), a table
  * lamp (option 10) and two sconces (option 11) per bundle.
  */
-class BundleRowLinkerTest extends TestCase
+class BundleRowLinkerTest extends BundleOrderTestCase
 {
     private const CHOSEN = [[9, [9], 1], [10, [10], 1], [11, [11], 2]];
 
@@ -116,6 +115,35 @@ class BundleRowLinkerTest extends TestCase
         $this->linker($this->catalogNeverAsked())->link($this->order([$bundle, $rope]));
 
         self::assertSame(1.5, json_decode($rope->getProductOptions()['bundle_selection_attributes'], true)['qty']);
+    }
+
+    #[Test]
+    public function theBuyRequestNamesTheQuantityPerBundleOfEachOptionWithOneSelection(): void
+    {
+        // no option_qty posted; option 12 has two selections
+        $bundle = Rows::bundle('trio', 170, 2, [[9, [9]], [11, [11]], [12, [121, 122]]], Rows::bundleDescription());
+        $lamp = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 9, 100));
+        $sconces = Rows::component('sconce', 62, 6, 20, 'trio', Rows::componentDescription(11, 11, 20));
+        $first = Rows::component('bulb-a', 70, 2, 5, 'trio', Rows::componentDescription(12, 121, 5));
+        $second = Rows::component('bulb-b', 71, 4, 5, 'trio', Rows::componentDescription(12, 122, 5));
+
+        $this->linker($this->catalogNeverAsked())->link($this->order([$bundle, $lamp, $sconces, $first, $second]));
+
+        self::assertSame([9 => 1.0, 11 => 3.0], $sconces->getProductOptions()['info_buyRequest']['bundle_option_qty']);
+        self::assertSame([9 => 1.0, 11 => 3.0, 12 => null], $this->postedOptionQuantities($bundle), 'core builds the bundle row\'s buy request from these');
+    }
+
+    #[Test]
+    public function aDecimalQuantityPerBundleIsWrittenAsItIs(): void
+    {
+        $bundle = Rows::bundle('rope', 190, 2, [[3, [31]]], Rows::bundleDescription());
+        $rope = Rows::component('rope-m', 60, 3, 4, 'rope', Rows::componentDescription(3, 31, 4));
+        $rope->setData('is_qty_decimal', 1);
+
+        $this->linker($this->catalogNeverAsked())->link($this->order([$bundle, $rope]));
+
+        self::assertSame([3 => 1.5], $rope->getProductOptions()['info_buyRequest']['bundle_option_qty']);
+        self::assertSame([3 => 1.5], $this->postedOptionQuantities($bundle));
     }
 
     #[Test]
@@ -197,6 +225,25 @@ class BundleRowLinkerTest extends TestCase
         $this->linker($catalog)->link($this->order($rows()));
 
         self::assertSame([1.2, 1.0], $rates, 'an order that states no rate is in its base currency');
+    }
+
+    #[Test]
+    public function theCatalogIsReadInTheOrdersStoreViewElseTheBundleRows(): void
+    {
+        $stores = [];
+        $catalog = $this->createMock(CatalogComponents::class);
+        $catalog->method('place')->willReturnCallback(
+            static function (Item $row, array $components, ChosenSelections $chosen, float $rate, int $storeId) use (&$stores): CatalogMatch {
+                $stores[] = $storeId;
+                return new CatalogMatch([], BundlePriceType::Fixed, BundleShipmentType::Together);
+            },
+        );
+        $rows = static fn (): array => [Rows::bundle('trio', 170, 2, self::CHOSEN), Rows::component('lamp', 40, 2, 0, 'trio')];
+
+        $this->linker($catalog)->link($this->order($rows(), storeId: 3));
+        $this->linker($catalog)->link($this->order($rows()));
+
+        self::assertSame([3, 1], $stores, 'the bundle row of the fixture is in store 1');
     }
 
     #[Test]
@@ -420,6 +467,7 @@ class BundleRowLinkerTest extends TestCase
             $catalog,
             new CheckoutOptions(new Json()),
             new VirtualRows($this->products([40 => true, 43 => true, 62 => true])),
+            $this->storedRows([]),
         );
 
         (new LinkBundleRowsPlugin($linker))->beforeSave(
@@ -443,17 +491,11 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
-    #[DataProvider('storedMarks')]
-    public function aComponentIsLeftAloneByAnyOneMarkOfAStoredRow(bool $onTheCopy): void
+    public function aStoredComponentIsLeftAlone(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
-        if ($onTheCopy) {
-            $bundle->setData('item_id', 500);
-            $lamp->getParentItem()->setData('item_id', 500);
-        } else {
-            $lamp->setData('item_id', 501);
-        }
+        $lamp->setData('item_id', 501);
 
         $this->linker($this->catalogNeverAsked())->link($this->order([$bundle, $lamp]));
 
@@ -461,12 +503,63 @@ class BundleRowLinkerTest extends TestCase
         self::assertNull($lamp->getProductOptions());
     }
 
-    public static function storedMarks(): array
+    #[Test]
+    #[DataProvider('waysToNameAStoredBundleRowByItemId')]
+    public function aNewRowNamingAStoredBundleRowOfTheOrderByItemIdIsRefused(bool $postedWithTheOrder, bool $byParentItemId): void
+    {
+        $rows = $postedWithTheOrder ? $this->readBack() : [];
+        $extra = Rows::component('lamp-spare', 44, 2, 30, 'trio');
+        if ($byParentItemId) {
+            $extra->setData('parent_item', null);
+            $extra->setData('parent_item_id', 500);
+        } else {
+            $extra->getParentItem()->setData('item_id', 500);
+            // without the order's rows, a copy that says it is a bundle is refused by its sku already
+            $extra->getParentItem()->setData('product_type', $postedWithTheOrder ? 'bundle' : null);
+        }
+
+        self::assertSame(
+            'The line "lamp-spare" names the bundle row 500 by item id, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row.',
+            $this->refusal([...$rows, $extra], 77, [500 => ['order_id' => 77, 'product_type' => 'bundle']]),
+        );
+        self::assertNull($extra->getProductOptions());
+    }
+
+    public static function waysToNameAStoredBundleRowByItemId(): array
     {
         return [
-            'the component has an item id' => [false],
-            'a new row naming a stored row by its item id is left to core as posted' => [true],
+            'parent_item.item_id, with the order posted back' => [true, false],
+            'parent_item.item_id, the new row alone' => [false, false],
+            'parent_item_id, with the order posted back' => [true, true],
+            'parent_item_id, the new row alone' => [false, true],
         ];
+    }
+
+    #[Test]
+    public function aNewRowNamingAStoredBundleRowOfAnotherOrderIsRefused(): void
+    {
+        $extra = Rows::component('lamp-spare', 44, 2, 30, 'trio', parentType: 'simple');
+        $extra->getParentItem()->setData('item_id', 900);
+
+        self::assertSame(
+            'The line "lamp-spare" names the stored bundle row 900, which is not on this order.',
+            $this->refusal([$extra], 77, [900 => ['order_id' => 12, 'product_type' => 'bundle']]),
+        );
+    }
+
+    #[Test]
+    public function aNewRowNamingAStoredRowThatIsNoBundleIsLeftToCore(): void
+    {
+        $child = Rows::component('shirt-red-m', 70, 1, 25, 'shirt', parentType: 'configurable');
+        $child->getParentItem()->setData('item_id', 600);
+        $simple = Rows::item(['sku' => 'mug', 'product_id' => 80, 'qty_ordered' => 1, 'parent_item_id' => 601]);
+
+        $this->linker($this->catalogNeverAsked(), storedRows: [
+            600 => ['order_id' => 77, 'product_type' => 'configurable'],
+        ])->link($this->order([$child, $simple], 77));
+
+        self::assertNull($child->getProductOptions());
+        self::assertNull($simple->getProductOptions());
     }
 
     #[Test]
@@ -515,7 +608,7 @@ class BundleRowLinkerTest extends TestCase
         $extra = Rows::component('lamp-spare', 44, 2, 30, 'trio');
 
         self::assertSame(
-            'The line "lamp-spare" names the bundle "trio" by sku, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row.',
+            'The line "lamp-spare" names the bundle "trio" by SKU, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row.',
             $this->refusal([...$rows, $extra]),
         );
         self::assertNull($rows[0]->getProductOptions());
@@ -526,7 +619,7 @@ class BundleRowLinkerTest extends TestCase
     public function aNewComponentIsNotAddedToAStoredBundleRowItsStoredComponentsPointAt(): void
     {
         // loaded from the database, the stored component points at the bundle row on the order; the new
-        // component names it by sku through a copy, as the webapi builds one
+        // component names it by SKU through a copy, as the web API builds one
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
         $bundle->setData('item_id', 500);
         $lamp = Rows::item(['item_id' => 501, 'sku' => 'lamp', 'product_id' => 40, 'qty_ordered' => 2]);
@@ -534,10 +627,89 @@ class BundleRowLinkerTest extends TestCase
         $extra = Rows::component('lamp-spare', 44, 2, 30, 'trio');
 
         self::assertSame(
-            'The line "lamp-spare" names the bundle "trio" by sku, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row.',
+            'The line "lamp-spare" names the bundle "trio" by SKU, but that bundle row is already stored and cannot take a new line; send the line with a new bundle row.',
             $this->refusal([$bundle, $lamp, $extra]),
         );
         self::assertNull($bundle->getProductOptions());
+    }
+
+    // ---- a stored bundle posted back
+
+    #[Test]
+    public function aStoredBundlePostedBackWithTheChoiceItIsStoredWithIsLeftAsItWas(): void
+    {
+        $rows = $this->readBack();
+
+        $this->linker($this->catalogNeverAsked(), storedRows: $this->storedTrio())->link($this->order($rows, 77));
+
+        foreach ($rows as $row) {
+            self::assertNull($row->getProductOptions(), $row->getSku());
+        }
+    }
+
+    #[Test]
+    #[DataProvider('choicesOtherThanTheStoredOne')]
+    public function aStoredBundleRowPostedBackWithAnotherChoiceIsRefused(array $chosen): void
+    {
+        $rows = $this->readBack();
+        $rows[0]->setData('product_option', Rows::bundle('trio', 170, 2, $chosen)->getProductOption());
+
+        self::assertSame(
+            'The stored bundle row "trio" (item 500) sends other selections or option quantities than it is stored with. A stored bundle row keeps its choice.',
+            $this->refusal($rows, 77, $this->storedTrio()),
+        );
+    }
+
+    public static function choicesOtherThanTheStoredOne(): array
+    {
+        return [
+            'another selection' => [[[9, [19], 1], [10, [10], 1], [11, [11], 2]]],
+            'an option left out' => [[[9, [9], 1], [11, [11], 2]]],
+            'an option added' => [[[9, [9], 1], [10, [10], 1], [11, [11], 2], [12, [12], 1]]],
+            'another option quantity' => [[[9, [9], 1], [10, [10], 1], [11, [11], 3]]],
+        ];
+    }
+
+    #[Test]
+    public function aStoredBundleRowPostedBackWithoutAChoiceOrWithoutAnOptionQuantityIsLeftAsItWas(): void
+    {
+        $rows = $this->readBack();
+        $rows[0]->setData('product_option', null);
+        $withoutQuantities = $this->readBack();
+        $withoutQuantities[0]->setData('product_option', Rows::bundle('trio', 170, 2, [[9, [9]], [10, [10]], [11, [11]]])->getProductOption());
+
+        $this->linker($this->catalogNeverAsked(), storedRows: $this->storedTrio())->link($this->order($rows, 77));
+        $this->linker($this->catalogNeverAsked(), storedRows: $this->storedTrio())->link($this->order($withoutQuantities, 77));
+
+        self::assertNull($rows[0]->getProductOptions());
+        self::assertNull($withoutQuantities[0]->getProductOptions());
+    }
+
+    #[Test]
+    public function aStoredComponentPostedBackAsAnotherProductIsRefused(): void
+    {
+        $rows = $this->readBack();
+        $rows[1]->setData('product_id', 41);
+
+        self::assertSame(
+            'The stored line "lamp" (item 501) sends the product 41, and it is stored as the product 40. A stored line keeps its choice.',
+            $this->refusal($rows, 77, $this->storedTrio()),
+        );
+    }
+
+    #[Test]
+    public function aStoredRowThatIsNoPartOfABundleIsNotCompared(): void
+    {
+        $child = Rows::component('shirt-red-m', 70, 1, 25, 'shirt', parentType: 'configurable');
+        $child->setData('item_id', 701);
+        $child->setData('product_id', 71);
+
+        $this->linker($this->catalogNeverAsked(), storedRows: [
+            701 => ['order_id' => 77, 'product_id' => 70, 'product_type' => 'simple', 'parent_product_type' => 'configurable',
+                'chosen' => [], 'chosen_qty' => []],
+        ])->link($this->order([$child], 77));
+
+        self::assertNull($child->getProductOptions());
     }
 
     // ---- refusals
@@ -597,6 +769,18 @@ class BundleRowLinkerTest extends TestCase
     }
 
     #[Test]
+    public function chosenSelectionsNoLineSellsAreRefusedTogether(): void
+    {
+        $bundle = Rows::bundle('trio', 170, 2, self::CHOSEN, Rows::bundleDescription());
+        $lamp = Rows::component('lamp', 40, 2, 100, 'trio', Rows::componentDescription(9, 9, 100));
+
+        self::assertSame(
+            'The bundle "trio" chooses the selections 10, 11, and no line of it sells them.',
+            $this->refusal([$bundle, $lamp]),
+        );
+    }
+
+    #[Test]
     public function aQuantityThatIsNotAboveZeroIsRefused(): void
     {
         $bundle = Rows::bundle('trio', 170, 2, [[9, [9]]], Rows::bundleDescription());
@@ -650,7 +834,7 @@ class BundleRowLinkerTest extends TestCase
 
     #[Test]
     #[DataProvider('catalogFailures')]
-    public function aCatalogFailureOnTheSecondBundleLeavesTheFirstUnlinked(\Exception $failure): void
+    public function aCatalogFailureOnTheSecondBundleLeavesTheFirstUnlinked(Exception $failure): void
     {
         $first = Rows::bundle('trio', 170, 2, [[9, [9], 1]]);
         $lamp = Rows::component('lamp', 40, 2, 100, 'trio');
@@ -671,7 +855,7 @@ class BundleRowLinkerTest extends TestCase
         try {
             $this->linker($catalog)->link($this->order([$first, $lamp, $second, $chair]));
             self::fail('the order was not refused');
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             self::assertSame($failure, $e);
         }
 
@@ -684,7 +868,7 @@ class BundleRowLinkerTest extends TestCase
     {
         return [
             'a refusal' => [new LocalizedException(__('The bundle "pair" names the selection 101, which the catalog does not hold for it.'))],
-            'an error reading the catalog' => [new \RuntimeException('connection lost')],
+            'an error reading the catalog' => [new RuntimeException('connection lost')],
         ];
     }
 
@@ -779,7 +963,53 @@ class BundleRowLinkerTest extends TestCase
 
         self::assertSame(1, $lamp->getIsVirtual(), 'kept as posted');
         self::assertSame(1, $table->getIsVirtual());
-        self::assertSame(0, $bundle->getIsVirtual(), 'not known to be virtual, so kept as posted');
+        self::assertSame(1, $bundle->getIsVirtual(), 'every part is virtual, the one that is gone as posted');
+    }
+
+    #[Test]
+    public function aPartTheCatalogNoLongerHoldsCountsAsPostedForItsBundleRow(): void
+    {
+        // the lamp (40) is gone and was posted shippable; the bundle row was posted virtual
+        [$bundle, $lamp, $table, $sconce] = $this->describedTrio('dynamic', 'together');
+        $bundle->setData('is_virtual', 1);
+        $lamp->setData('is_virtual', 0);
+
+        $this->linker($this->catalogNeverAsked(), [43 => true, 62 => true])->link($this->order([$bundle, $lamp, $table, $sconce]));
+
+        self::assertSame(0, $lamp->getIsVirtual());
+        self::assertSame(0, $bundle->getIsVirtual());
+    }
+
+    #[Test]
+    #[DataProvider('ordersAndTheirRows')]
+    public function aNewOrderIsVirtualWhenEveryRowNotUnderAnotherIs(array $virtualByProductId, ?int $mugIsVirtual, ?int $entityId, ?int $orderIsVirtual): void
+    {
+        [$bundle, $lamp, $table, $sconce] = $this->describedTrio('dynamic', 'together');
+        $mug = Rows::item(['sku' => 'mug', 'product_id' => 80, 'qty_ordered' => 1, 'is_virtual' => $mugIsVirtual]);
+        $child = Rows::component('shirt-red-m', 70, 1, 25, 'shirt', parentType: 'configurable');
+        $child->setData('is_virtual', 0);
+        $order = $this->order([$bundle, $lamp, $table, $sconce, $mug, $child], $entityId);
+        $set = [];
+        $order->method('setIsVirtual')->willReturnCallback(static function (int $isVirtual) use (&$set, $order) {
+            $set[] = $isVirtual;
+            return $order;
+        });
+
+        $this->linker($this->catalogNeverAsked(), $virtualByProductId)->link($order);
+
+        self::assertSame($orderIsVirtual === null ? [] : [$orderIsVirtual], $set);
+    }
+
+    public static function ordersAndTheirRows(): array
+    {
+        $virtualParts = [40 => true, 43 => true, 62 => true];
+        return [
+            'every row virtual; the configurable child is not counted' => [$virtualParts, 1, null, 1],
+            'a shippable row' => [$virtualParts, 0, null, 0],
+            'a shippable part makes the bundle row and the order shippable' => [[40 => false, 43 => true, 62 => true], 1, null, 0],
+            'a row that does not say' => [$virtualParts, null, null, null],
+            'a stored order' => [$virtualParts, 1, 77, null],
+        ];
     }
 
     #[Test]
@@ -828,11 +1058,11 @@ class BundleRowLinkerTest extends TestCase
         self::assertNull($first->getIsVirtual());
     }
 
-    // A stored web order as GET /V1/orders/:id returns it and the webapi deserializes it when it is posted
+    // A stored web order as GET /V1/orders/:id returns it and the web API deserializes it when it is posted
     // back: every row carries its item id, each component its parent_item_id and a separate parent_item
     // object with the bundle row's id, the bundle row its chosen selections and the two types the read
     // returns, and no component carries a description. No row carries product options: they are not on the
-    // order item's interface, so the webapi takes none.
+    // order item's interface, so the web API takes none.
     private function readBack(): array
     {
         $bundle = Rows::bundle('trio', 170, 2, self::CHOSEN, Rows::bundleDescription());
@@ -849,36 +1079,19 @@ class BundleRowLinkerTest extends TestCase
     }
 
     /**
-     * @param array<int, bool> $virtualByProductId the catalog's products by id, and whether each is virtual;
-     *     any other product id is one the catalog does not hold
+     * The rows of readBack() as the database holds them.
+     *
+     * @return array<int, array<string, mixed>>
      */
-    private function linker(CatalogComponents $catalog, array $virtualByProductId = []): BundleRowLinker
+    private function storedTrio(): array
     {
-        return new BundleRowLinker(
-            new ChosenSelectionsReader(),
-            new BundleDescriptionReader(),
-            new DescribedComponents(new Quantities()),
-            $catalog,
-            new CheckoutOptions(new Json()),
-            new VirtualRows($this->products($virtualByProductId)),
-        );
-    }
-
-    /**
-     * @param array<int, bool> $virtualByProductId
-     */
-    private function products(array $virtualByProductId): ProductRepositoryInterface
-    {
-        $repository = $this->createMock(ProductRepositoryInterface::class);
-        $repository->method('getById')->willReturnCallback(function (int $productId) use ($virtualByProductId): Product {
-            if (!array_key_exists($productId, $virtualByProductId)) {
-                throw new NoSuchEntityException();
-            }
-            $product = $this->createMock(Product::class);
-            $product->method('isVirtual')->willReturn($virtualByProductId[$productId]);
-            return $product;
-        });
-        return $repository;
+        $rows = [500 => ['order_id' => 77, 'product_id' => 170, 'product_type' => 'bundle', 'parent_product_type' => '',
+            'chosen' => [9 => [9], 10 => [10], 11 => [11]], 'chosen_qty' => [9 => 1, 10 => 1, 11 => 2]]];
+        foreach ([501 => 40, 502 => 43, 503 => 62] as $itemId => $productId) {
+            $rows[$itemId] = ['order_id' => 77, 'product_id' => $productId, 'product_type' => 'simple',
+                'parent_product_type' => 'bundle', 'chosen' => [], 'chosen_qty' => []];
+        }
+        return $rows;
     }
 
     private function catalogOfADynamicBundleShippedTogether(): CatalogComponents
@@ -894,6 +1107,18 @@ class BundleRowLinkerTest extends TestCase
         return $catalog;
     }
 
+    /**
+     * @return array<int, int|float|null> the `option_qty` of each posted option, by option id
+     */
+    private function postedOptionQuantities(Item $bundle): array
+    {
+        $quantities = [];
+        foreach ($bundle->getProductOption()->getExtensionAttributes()->getBundleOptions() as $option) {
+            $quantities[$option->getOptionId()] = $option->getOptionQty();
+        }
+        return $quantities;
+    }
+
     private function catalogNeverAsked(): CatalogComponents
     {
         $catalog = $this->createMock(CatalogComponents::class);
@@ -903,23 +1128,12 @@ class BundleRowLinkerTest extends TestCase
 
     /**
      * @param Item[] $items
+     * @param array<int, array<string, mixed>> $storedRows the rows the database holds, by item id
      */
-    private function order(array $items, ?int $entityId = null, ?float $baseToOrderRate = null): OrderInterface
-    {
-        $order = $this->createMock(OrderInterface::class);
-        $order->method('getItems')->willReturn($items);
-        $order->method('getEntityId')->willReturn($entityId);
-        $order->method('getBaseToOrderRate')->willReturn($baseToOrderRate);
-        return $order;
-    }
-
-    /**
-     * @param Item[] $items
-     */
-    private function refusal(array $items): string
+    private function refusal(array $items, ?int $entityId = null, array $storedRows = []): string
     {
         try {
-            $this->linker($this->catalogNeverAsked())->link($this->order($items));
+            $this->linker($this->catalogNeverAsked(), storedRows: $storedRows)->link($this->order($items, $entityId));
         } catch (LocalizedException $e) {
             return $e->getMessage();
         }

@@ -12,6 +12,8 @@
 
 declare(strict_types=1);
 
+use Hyva\OrderApiBundles\Model\Data\CapabilitiesFactory;
+
 $moduleRoot = __DIR__ . '/..';
 $vendorPath = getenv('MAGENTO_VENDOR_PATH') ?: null;
 if ($vendorPath !== null && !is_file($vendorPath)) {
@@ -46,6 +48,6 @@ $loader->addPsr4('Hyva\\OrderApiBundles\\Test\\Unit\\', $moduleRoot . '/tests/un
 // Magento generates the data factories on demand; outside a store the
 // capabilities factory does not exist, so the mock generator gets a
 // declaration of the generated shape.
-if (!class_exists(\Hyva\OrderApiBundles\Model\Data\CapabilitiesFactory::class)) {
+if (!class_exists(CapabilitiesFactory::class)) {
     require __DIR__ . '/stubs/CapabilitiesFactory.php';
 }

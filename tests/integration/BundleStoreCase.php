@@ -13,14 +13,18 @@ use Hyva\OrderApiBundles\Model\BundleRowLinker;
 use Magento\Bundle\Api\ProductOptionRepositoryInterface;
 use Magento\BundleGraphQl\Model\Resolver\Order\Item\BundleOptions as OrderHistoryBundleOptions;
 use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\CatalogInventory\Model\Indexer\Stock\Processor as StockIndexProcessor;
 use Magento\CatalogInventory\Model\StockRegistryStorage;
+use Magento\Framework\Api\SearchCriteriaInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DataObject;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Indexer\IndexerRegistry;
 use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\Webapi\ServiceInputProcessor;
+use Magento\InventoryIndexer\Model\GetStockItemData\CacheStorage as StockItemDataCache;
 use Magento\Quote\Api\CartRepositoryInterface;
 use Magento\Quote\Model\QuoteFactory;
 use Magento\Quote\Model\QuoteManagement;
@@ -30,6 +34,7 @@ use Magento\Sales\Api\Data\CreditmemoItemCreationInterface;
 use Magento\Sales\Api\Data\InvoiceItemCreationInterface;
 use Magento\Sales\Api\Data\OrderExtensionInterface;
 use Magento\Sales\Api\Data\OrderInterface;
+use Magento\Sales\Api\Data\OrderSearchResultInterface;
 use Magento\Sales\Api\Data\ShipmentCreationArgumentsExtensionFactory;
 use Magento\Sales\Api\Data\ShipmentCreationArgumentsInterface;
 use Magento\Sales\Api\Data\ShipmentItemCreationInterface;
@@ -42,6 +47,9 @@ use Magento\Sales\Model\Order\ItemRepository;
 use Magento\Sales\Model\OrderRepository;
 use Magento\Sales\Model\Service\OrderService;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
+use ReflectionProperty;
+use Throwable;
 
 /**
  * A live store with the module installed, and a bundle of its catalog sold through the order API.
@@ -78,9 +86,6 @@ abstract class BundleStoreCase extends TestCase
     protected array $sourceBefore = [];
     /** @var array<string, float> sku => stock item quantity before the test */
     protected array $legacyBefore = [];
-    protected ?string $stockIndexTable = null;
-    /** @var array<string, array{quantity: string, is_salable: string}> sku => the stock index row before the test */
-    protected array $indexBefore = [];
     /** @var int[] */
     protected array $orderIds = [];
     /** @var string[] what a case found different from what it expected */
@@ -145,7 +150,7 @@ abstract class BundleStoreCase extends TestCase
     }
 
     /**
-     * The order as the webapi hands it to the repository, parent_item copies and all.
+     * The order as the web API hands it to the repository, parent_item copies and all.
      *
      * @param array<string, mixed> $payload
      */
@@ -318,24 +323,24 @@ abstract class BundleStoreCase extends TestCase
             {
             }
 
-            public function save(OrderInterface $entity)
+            public function save(OrderInterface $entity): OrderInterface
             {
                 $entity->setCanSendNewEmailFlag(false);
                 $this->built = array_map(static fn ($item) => $item->getProductOptions(), array_values($entity->getItems()));
                 return $this->repository->save($entity);
             }
 
-            public function get($id)
+            public function get($id): OrderInterface
             {
                 return $this->repository->get($id);
             }
 
-            public function getList(\Magento\Framework\Api\SearchCriteriaInterface $searchCriteria)
+            public function getList(SearchCriteriaInterface $searchCriteria): OrderSearchResultInterface
             {
                 return $this->repository->getList($searchCriteria);
             }
 
-            public function delete(OrderInterface $entity)
+            public function delete(OrderInterface $entity): bool
             {
                 return $this->repository->delete($entity);
             }
@@ -538,9 +543,9 @@ abstract class BundleStoreCase extends TestCase
                 continue;
             }
             try {
-                $options = (new \ReflectionMethod($resolver, 'getBundleOptions'))
+                $options = (new ReflectionMethod($resolver, 'getBundleOptions'))
                     ->invoke($resolver, $item, ['product_sale_price' => ['currency' => 'EUR']]);
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
                 $this->differences[] = 'order history: ' . get_class($e) . ': ' . $e->getMessage();
                 return;
             }
@@ -589,12 +594,12 @@ abstract class BundleStoreCase extends TestCase
         foreach ($repositories as $class => $interface) {
             $repository = self::$objectManager->get($interface);
             self::assertInstanceOf($class, $repository);
-            (new \ReflectionProperty($class, 'registry'))->setValue($repository, []);
+            (new ReflectionProperty($class, 'registry'))->setValue($repository, []);
         }
     }
 
     /**
-     * @return array<string, array<string, mixed>> the order's item rows by sku, for an order with each sku once
+     * @return array<string, array<string, mixed>> the order's item rows by SKU, for an order with each SKU once
      */
     protected function rows(int $orderId): array
     {
@@ -745,26 +750,20 @@ abstract class BundleStoreCase extends TestCase
         $this->putStockBack();
         $this->sourceBefore = [];
         $this->legacyBefore = [];
-        $this->indexBefore = [];
         $this->bundle = $this->readBundle($sku, $terms);
         $this->putStockAtStart();
     }
     // ---- the components' stock: set for the test, put back after it
 
+    /**
+     * Sets the components' stock for the test, then brings the stock indexes up to date for them, so the
+     * checkout reads the stock the test set whatever mode the store's indexers are in.
+     */
     protected function putStockAtStart(): void
     {
         $connection = $this->connection();
         if ($this->inventoryInstalled()) {
             $this->sourceCode = $this->sourceHoldingEveryComponent();
-            // A shipment or a return inside a case rewrites the stock's index rows of the components;
-            // the store's indexer may be on schedule and not running, so they are put back too.
-            $this->stockIndexTable = $this->stockIndexTable();
-            if ($this->stockIndexTable !== null) {
-                $this->indexBefore = $connection->fetchAssoc(
-                    $connection->select()->from($this->stockIndexTable, ['sku', 'quantity', 'is_salable'])
-                        ->where('sku IN (?)', array_column($this->bundle['components'], 'sku'))
-                );
-            }
         }
         foreach ($this->bundle['components'] as $component) {
             $sku = $component['sku'];
@@ -787,8 +786,13 @@ abstract class BundleStoreCase extends TestCase
                 $this->writeLegacyQty((int) $component['product_id'], self::STOCK_BEFORE);
             }
         }
+        $this->reindexStock();
     }
 
+    /**
+     * Puts the components' stock back as it was before the test, removes the reservations of the test's
+     * orders, and brings the stock indexes up to date for them again.
+     */
     protected function putStockBack(): void
     {
         $connection = $this->connection();
@@ -813,33 +817,44 @@ abstract class BundleStoreCase extends TestCase
                 $this->writeLegacyQty((int) $component['product_id'], $this->legacyBefore[$sku]);
             }
         }
-        foreach ($this->indexBefore as $sku => $row) {
-            $connection->update(
-                $this->stockIndexTable,
-                ['quantity' => $row['quantity'], 'is_salable' => $row['is_salable']],
-                ['sku = ?' => $sku],
-            );
+        if (isset($this->bundle['components'])) {
+            $this->reindexStock();
         }
     }
 
     /**
-     * The index table of the website's stock; null where it is a view (the default stock), which
-     * follows the stock items and holds nothing of its own.
+     * Brings the stock indexes up to date for the bundle and its components, as the checkout reads them.
+     *
+     * The stock is written straight to its tables, which no indexer sees. The legacy stock index is rebuilt for
+     * the products whatever its mode. With Magento Inventory, its stock index is rebuilt in full: a rebuild for
+     * single products removes the stock index rows of the products that link to them as related, up-sell or
+     * cross-sell, and the components of a catalog's bundle often link to each other that way.
      */
-    protected function stockIndexTable(): ?string
+    protected function reindexStock(): void
     {
-        $connection = $this->connection();
-        $stockId = (int) $connection->fetchOne(
-            $connection->select()->from($this->table('inventory_stock_sales_channel'), ['stock_id'])
-                ->where('type = ?', 'website')->where('code = ?', self::WEBSITE_CODE)
-        );
-        $table = self::$objectManager->get(\Magento\InventoryIndexer\Model\StockIndexTableNameResolverInterface::class)
-            ->execute($stockId);
-        $type = $connection->fetchOne(
-            'SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
-            [$table],
-        );
-        return $type === 'BASE TABLE' ? $table : null;
+        $productIds = array_map('intval', array_column($this->bundle['components'], 'product_id'));
+        $productIds[] = (int) $this->bundle['product_id'];
+        self::$objectManager->get(StockIndexProcessor::class)->reindexList($productIds, true);
+        if (!$this->inventoryInstalled()) {
+            return;
+        }
+        self::$objectManager->get(IndexerRegistry::class)->get('inventory')->reindexAll();
+        $this->forgetStockReads();
+    }
+
+    /**
+     * Magento Inventory keeps the stock rows it read for the length of the process; a REST client's next call is
+     * a new process, so they are forgotten after the index is rebuilt.
+     */
+    protected function forgetStockReads(): void
+    {
+        if (!class_exists(StockItemDataCache::class)) {
+            return;
+        }
+        $cache = self::$objectManager->get(StockItemDataCache::class);
+        foreach ([...array_column($this->bundle['components'], 'sku'), $this->bundle['sku']] as $sku) {
+            $cache->delete((string) $sku, null);
+        }
     }
 
     protected function writeLegacyQty(int $productId, float $qty): void

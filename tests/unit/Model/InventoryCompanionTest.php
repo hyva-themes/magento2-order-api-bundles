@@ -84,7 +84,10 @@ class InventoryCompanionTest extends TestCase
         $packages->expects(self::once())->method('prettyVersion')
             ->with('hyva-themes/magento2-inventory-order-reservation-msi')->willReturn('0.1.2');
 
-        self::assertTrue((new InventoryCompanion($modules, $packages))->isRecentEnough());
+        // a store whose companion has no version constant yet, whatever this autoloader holds
+        $companion = new InventoryCompanion($modules, $packages, 'Hyva\OrderApiBundles\Test\Unit\Fixture\NoSuchCompanion::SOURCE_VERSION');
+
+        self::assertTrue($companion->isRecentEnough());
         self::assertSame('Hyva\InventoryOrderReservationMsi\Model\PackageVersion::SOURCE_VERSION', InventoryCompanion::VERSION_CONSTANT);
     }
 

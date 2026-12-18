@@ -18,6 +18,13 @@ use Magento\Sales\Model\Order\Item;
  * `parent_item_id`. Invoices, shipments, credit memos, cancellations and the
  * stock code read these options, never the catalog. Ids are strings, as a
  * checkout order has them: the storefront's order history requires it.
+ *
+ * The buy request, on the bundle row and on each component, names the
+ * quantity per bundle of every option with one selection, as the components
+ * sell it, so a reorder and an order read and posted as a new one take that
+ * quantity. The bundle row's buy request is built by core from its posted
+ * `bundle_options`, so the quantity is set on those too. An option with
+ * several selections names no quantity, as at checkout.
  */
 class CheckoutOptions
 {
@@ -36,7 +43,9 @@ class CheckoutOptions
         BundleShipmentType $shipmentType,
         ChosenSelections $chosen,
     ): void {
-        $buyRequest = $chosen->buyRequest((float) $bundle->getQtyOrdered());
+        $qtyPerBundleByOption = $this->qtyPerBundleByOption($components, $chosen);
+        $buyRequest = $chosen->buyRequest((float) $bundle->getQtyOrdered(), $qtyPerBundleByOption);
+        $this->stateOptionQuantities($bundle, $qtyPerBundleByOption);
         $displayOptions = [];
         foreach ($components as $linked) {
             $optionId = (string) $linked->optionId;
@@ -62,5 +71,37 @@ class CheckoutOptions
         $bundleOptions['product_calculations'] = $priceType->productCalculations();
         $bundleOptions['shipment_type'] = $shipmentType->shipmentType();
         $bundle->setProductOptions($bundleOptions);
+    }
+
+    /**
+     * @param LinkedComponent[] $components
+     * @return array<int, float> the quantity per bundle by option id, for each option with one selection
+     */
+    private function qtyPerBundleByOption(array $components, ChosenSelections $chosen): array
+    {
+        $quantities = [];
+        foreach ($components as $linked) {
+            if ($chosen->hasOneSelection($linked->optionId)) {
+                $quantities[$linked->optionId] = $linked->qtyPerBundle;
+            }
+        }
+        return $quantities;
+    }
+
+    /**
+     * Sets the quantity per bundle as the `option_qty` of each posted option with one selection, which core
+     * turns into the bundle row's buy request when it saves the row.
+     *
+     * @param array<int, float> $qtyPerBundleByOption
+     */
+    private function stateOptionQuantities(Item $bundle, array $qtyPerBundleByOption): void
+    {
+        $postedOptions = $bundle->getProductOption()?->getExtensionAttributes()?->getBundleOptions() ?? [];
+        foreach ($postedOptions as $postedOption) {
+            $qty = $qtyPerBundleByOption[(int) $postedOption->getOptionId()] ?? null;
+            if ($qty !== null && method_exists($postedOption, 'setOptionQty')) {
+                $postedOption->setOptionQty($qty);
+            }
+        }
     }
 }

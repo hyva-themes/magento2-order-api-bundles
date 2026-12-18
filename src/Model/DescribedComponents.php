@@ -34,44 +34,43 @@ class DescribedComponents
         $linked = [];
         $claimed = [];
         foreach ($components as $component) {
-            $said = $description->of($component);
-            if (!$chosen->holds($said->optionId, $said->selectionId)) {
+            $described = $description->of($component);
+            if (!$chosen->holds($described->optionId, $described->selectionId)) {
                 throw new BundleRefusedException(RefusalReason::SelectionNotChosen, __(
                     'The line "%1" names selection %2 under option %3, which the bundle "%4" does not choose.',
                     $component->getSku(),
-                    $said->selectionId,
-                    $said->optionId,
+                    $described->selectionId,
+                    $described->optionId,
                     $bundle->getSku(),
                 ));
             }
-            if (isset($claimed[$said->selectionId])) {
+            if (isset($claimed[$described->selectionId])) {
                 throw new BundleRefusedException(RefusalReason::SelectionNamedTwice, __(
                     'Two lines of the bundle "%1" name selection %2.',
                     $bundle->getSku(),
-                    $said->selectionId,
+                    $described->selectionId,
                 ));
             }
-            $claimed[$said->selectionId] = true;
+            $claimed[$described->selectionId] = true;
             $qtyPerBundle = $this->quantities->perBundle($bundle, $component);
-            $this->refuseOtherQuantity($bundle, $component, $chosen->statedQtyPerBundle($said->optionId), $qtyPerBundle);
+            $this->refuseOtherQuantity($bundle, $component, $chosen->statedQtyPerBundle($described->optionId), $qtyPerBundle);
             $linked[] = new LinkedComponent(
-                $component,
-                $said->optionId,
-                $said->optionTitle,
-                $said->selectionId,
-                (string) $component->getName(),
-                $said->selectionPrice,
-                $said->selectionPrice,
-                $qtyPerBundle,
+                item: $component,
+                optionId: $described->optionId,
+                optionTitle: $described->optionTitle,
+                selectionId: $described->selectionId,
+                selectionTitle: (string) $component->getName(),
+                unitPrice: $described->selectionPrice,
+                listedUnitPrice: $described->selectionPrice,
+                qtyPerBundle: $qtyPerBundle,
             );
         }
-        $unsold = array_diff($chosen->selectionIds(), array_keys($claimed));
+        $unsold = array_values(array_diff($chosen->selectionIds(), array_keys($claimed)));
         if ($unsold !== []) {
-            throw new BundleRefusedException(RefusalReason::ChosenSelectionNotSold, __(
-                'The bundle "%1" chooses selection %2, and no line of it sells it.',
-                $bundle->getSku(),
-                implode(', ', $unsold),
-            ));
+            $phrase = count($unsold) === 1
+                ? __('The bundle "%1" chooses selection %2, and no line of it sells it.', $bundle->getSku(), $unsold[0])
+                : __('The bundle "%1" chooses the selections %2, and no line of it sells them.', $bundle->getSku(), implode(', ', $unsold));
+            throw new BundleRefusedException(RefusalReason::ChosenSelectionNotSold, $phrase);
         }
         return $linked;
     }
