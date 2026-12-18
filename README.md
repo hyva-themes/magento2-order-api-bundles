@@ -43,6 +43,17 @@ Three things the module does not do:
 
 ## Installation
 
+### Everything in one step
+
+[`hyva-themes/magento2-api-gaps`](https://github.com/hyva-themes/magento2-api-gaps) installs this module together with the packages for configurables, custom options and the stock of an order. It works on any store, with or without Magento Inventory (MSI):
+
+```bash
+composer require hyva-themes/magento2-api-gaps
+bin/magento setup:upgrade
+```
+
+### This package alone
+
 ```bash
 composer require hyva-themes/magento2-order-api-bundles
 bin/magento setup:upgrade
