@@ -4,7 +4,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## 0.1.2 (unreleased)
+## 0.1.2 (2026-12-18)
 
 ### Fixed
 * A new row that names a stored bundle row by item id, in `parent_item.item_id` or in `parent_item_id`, is refused with `bundle_row_stored`, as one that names it by SKU already was. Magento stored it under that row without the `bundle_selection_attributes` a component needs, so shipments, cancellations and stock read it wrong. A new row that names a stored bundle row of another order is refused with `bundle_not_on_order`.
